@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Box, VStack, HStack, Text, Button, Badge, Avatar, Spinner, SimpleGrid, Textarea,
 } from '@chakra-ui/react';
-import { useGeminiLive, buildInterviewerPrompt } from '../hooks/useGeminiLive';
+import { useGeminiLive, buildInterviewerPrompt, buildBankInterviewerPrompt, isBankRole } from '../hooks/useGeminiLive';
 import { dsaQuestions, transitionNote, formatProblemDirective } from '../data/dsaQuestions';
+import { bankQuestions, bankTransitionNote, formatBankQuestionDirective } from '../data/bankQuestions';
 
 // how long the opening resume chat runs before we switch to coding.
 // lower this (for example to 20) when you want to test the switch without waiting.
@@ -263,66 +264,76 @@ export default function Interviewer({ atsData, onInterviewEnd }) {
   const [muted, setMuted] = useState(false);
   const elapsed = useElapsed(status === 'live');
 
-  // 'resume' = the opening chat, 'coding' = the dsa round.
+  const isBank = isBankRole(atsData);
+  const questions = isBank ? bankQuestions : dsaQuestions;
+
+  // 'resume' = the opening chat, 'coding' = the dsa/quant round.
   const [phase, setPhase] = useState('resume');
   const [problemIndex, setProblemIndex] = useState(0);
-  // one code box per problem, starting from each problem's starter code.
+  // one code box per problem, starting from each problem's starter code (dsa only).
   const [codeByProblem, setCodeByProblem] = useState(() => dsaQuestions.map(q => q.starterCode));
   // makes sure the switch to coding only fires one time.
   const transitionedRef = useRef(false);
 
   const isLive = status === 'live';
   const isConnecting = status === 'connecting';
-  const problem = dsaQuestions[problemIndex];
-  const isLastProblem = problemIndex === dsaQuestions.length - 1;
+  const problem = questions[problemIndex];
+  const isLastProblem = problemIndex === questions.length - 1;
 
-  // while the opening chat is live, run a timer. when it fires we switch to the
-  // coding round once and hand karma the first problem. the timer is cleared if
-  // the call ends or we already switched.
   useEffect(() => {
     if (!isLive || phase !== 'resume' || transitionedRef.current) return;
     const timer = setTimeout(() => {
       transitionedRef.current = true;
       setPhase('coding');
       setProblemIndex(0);
-      sendDirective(
-        `${transitionNote}\n${formatProblemDirective(dsaQuestions[0], 0, dsaQuestions.length)}`,
-      );
+      if (isBank) {
+        sendDirective(
+          `${bankTransitionNote}\n${formatBankQuestionDirective(bankQuestions[0], 0, bankQuestions.length)}`,
+        );
+      } else {
+        sendDirective(
+          `${transitionNote}\n${formatProblemDirective(dsaQuestions[0], 0, dsaQuestions.length)}`,
+        );
+      }
     }, TRANSITION_AT_SECONDS * 1000);
     return () => clearTimeout(timer);
-  }, [isLive, phase, sendDirective]);
+  }, [isLive, phase, sendDirective, isBank]);
 
   const handleStart = () => {
-    if (status !== 'idle') return; // ignore double clicks while connecting or live
+    if (status !== 'idle') return;
     transitionedRef.current = false;
     setPhase('resume');
     setProblemIndex(0);
     setCodeByProblem(dsaQuestions.map(q => q.starterCode));
-    const prompt = buildInterviewerPrompt(atsData);
+    const prompt = isBank ? buildBankInterviewerPrompt(atsData) : buildInterviewerPrompt(atsData);
     startInterview(prompt);
   };
 
   const handleEnd = () => {
     stopInterview();
-    // save the code from every problem the candidate actually wrote, so the
-    // evaluator can grade it. we skip boxes the candidate left untouched.
-    dsaQuestions.forEach((q, i) => {
-      const code = (codeByProblem[i] || '').trim();
-      if (code && code !== q.starterCode.trim()) {
-        appendTranscriptEntry({
-          role: 'candidate',
-          text: `[coding round - ${q.title} (${q.difficulty})] my code:\n\`\`\`\n${code}\n\`\`\``,
-        });
-      }
-    });
+    if (!isBank) {
+      dsaQuestions.forEach((q, i) => {
+        const code = (codeByProblem[i] || '').trim();
+        if (code && code !== q.starterCode.trim()) {
+          appendTranscriptEntry({
+            role: 'candidate',
+            text: `[coding round - ${q.title} (${q.difficulty})] my code:\n\`\`\`\n${code}\n\`\`\``,
+          });
+        }
+      });
+    }
     onInterviewEnd(getAlexTranscript(), atsData);
   };
 
   const handleNextProblem = () => {
     const next = problemIndex + 1;
-    if (next < dsaQuestions.length) {
+    if (next < questions.length) {
       setProblemIndex(next);
-      sendDirective(formatProblemDirective(dsaQuestions[next], next, dsaQuestions.length));
+      if (isBank) {
+        sendDirective(formatBankQuestionDirective(bankQuestions[next], next, bankQuestions.length));
+      } else {
+        sendDirective(formatProblemDirective(dsaQuestions[next], next, dsaQuestions.length));
+      }
     } else {
       handleEnd();
     }
@@ -346,7 +357,6 @@ export default function Interviewer({ atsData, onInterviewEnd }) {
     const end = el.selectionEnd;
     const value = el.value;
     handleCodeChange(value.slice(0, start) + '  ' + value.slice(end));
-    // put the cursor right after the two spaces we just added.
     requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = start + 2; });
   };
 
@@ -380,7 +390,89 @@ export default function Interviewer({ atsData, onInterviewEnd }) {
         }
       `}</style>
 
-      {showCoding ? (
+      {showCoding && isBank ? (
+        // ── Bank quant round: question + hints on the left, Karma on the right ──
+        <Box p={6}>
+          <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={5} maxW="1100px" mx="auto">
+            <VStack align="stretch" spacing={4}>
+              <HStack>
+                <Badge
+                  bg="rgba(251,191,36,0.1)" color="amber.400"
+                  border="1px solid" borderColor="rgba(251,191,36,0.2)"
+                  borderRadius="full" px={3} py={1} fontSize="xs"
+                >
+                  {problem.difficulty}
+                </Badge>
+                <Text color="amber.300" fontSize="lg"
+                  sx={{ fontFamily: "'DM Serif Display', serif" }}>
+                  {problem.title}
+                </Text>
+                <Badge ml="auto" bg="gray.800" color="gray.400" borderRadius="full" px={3} py={1} fontSize="xs">
+                  Question {problemIndex + 1} / {bankQuestions.length}
+                </Badge>
+              </HStack>
+
+              <Box bg="gray.900" border="1px solid" borderColor="gray.800" borderRadius="2xl" p={5}>
+                <Text color="gray.300" fontSize="sm" lineHeight="1.7">{problem.question}</Text>
+
+                {problem.hints && problem.hints.length > 0 && (
+                  <>
+                    <Text color="amber.400" fontSize="xs" fontWeight="600" textTransform="uppercase"
+                      letterSpacing="0.1em" mt={4} mb={2}>Hints</Text>
+                    <VStack align="stretch" spacing={1}>
+                      {problem.hints.map((h, i) => (
+                        <Text key={i} color="gray.500" fontSize="xs">• {h}</Text>
+                      ))}
+                    </VStack>
+                  </>
+                )}
+              </Box>
+
+              <Box bg="gray.900" border="1px solid" borderColor="gray.800" borderRadius="2xl" p={5}>
+                <Text color="gray.500" fontSize="xs" textAlign="center" lineHeight="1.6">
+                  Solve this verbally — explain your approach and reasoning to Karma step by step
+                </Text>
+              </Box>
+
+              <Button
+                onClick={handleNextProblem}
+                isDisabled={isSpeaking}
+                w="full"
+                bg="amber.400"
+                color="gray.900"
+                fontWeight="600"
+                fontSize="sm"
+                size="lg"
+                borderRadius="xl"
+                _hover={{ bg: 'amber.300' }}
+                _disabled={{ bg: 'gray.800', color: 'gray.600', cursor: 'not-allowed' }}
+                transition="all 0.2s"
+              >
+                {isLastProblem ? 'Finish & Evaluate' : 'Next Question'}
+              </Button>
+              <Text fontSize="xs" color="gray.700" textAlign="center">
+                {isSpeaking ? 'Let Karma finish before moving on…' : 'Think out loud — walk through your reasoning'}
+              </Text>
+            </VStack>
+
+            <VStack align="stretch" spacing={4}>
+              <KarmaCard
+                isLive={isLive}
+                isConnecting={isConnecting}
+                isSpeaking={isSpeaking}
+                elapsed={elapsed}
+              />
+              {error && (
+                <Box bg="rgba(239,68,68,0.08)" border="1px solid" borderColor="red.900"
+                  borderRadius="xl" px={4} py={3}>
+                  <Text fontSize="xs" color="red.400">{error}</Text>
+                </Box>
+              )}
+              <LiveControls onEnd={handleEnd} muted={muted} onToggleMute={() => setMuted(m => !m)} />
+            </VStack>
+          </SimpleGrid>
+        </Box>
+      ) : showCoding ? (
         // ── Coding round: problem + editor on the left, Karma on the right ──────
         <Box p={6}>
           <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={5} maxW="1100px" mx="auto">

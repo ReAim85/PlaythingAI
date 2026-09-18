@@ -10,6 +10,7 @@ const JD_OPTIONS = [
   { key: 'data_scientist', label: 'Data Scientist' },
   { key: 'product_manager', label: 'Product Manager' },
   { key: 'ux_designer', label: 'UX / UI Designer' },
+  { key: 'bank_po', label: 'Bank PO / Clerk' },
 ];
 
 // ── Icons (inline SVG to avoid extra deps) ────────────────────────────────────

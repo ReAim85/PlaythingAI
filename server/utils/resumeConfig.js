@@ -49,6 +49,24 @@ export const PREDEFINED_JDS = {
       "user flow", "information architecture", "typography", "sketch", "invision",
     ],
   },
+  bank_po: {
+    title: "Bank PO / Clerk",
+    description: `We are hiring for Bank Probationary Officer and Clerk positions. Candidates must demonstrate
+    knowledge of banking operations, financial products (savings, current, fixed deposits, recurring deposits),
+    loan processing (home, personal, vehicle, education), KYC/AML compliance, RBI regulations, NPA management,
+    priority sector lending, CASA ratio, treasury operations, and customer relationship management.
+    Familiarity with CBS (Core Banking Solutions), digital banking channels (UPI, NEFT, RTGS, IMPS),
+    risk management, credit appraisal, and Basel norms is required.
+    Graduates with relevant certifications (JAIIB, CAIIB) preferred.`,
+    keywords: [
+      "banking operations", "kyc", "aml", "rbi", "npa", "casa", "priority sector lending",
+      "core banking", "cbs", "upi", "neft", "rtgs", "imps", "credit appraisal", "risk management",
+      "basel norms", "loan processing", "fixed deposit", "recurring deposit", "treasury",
+      "customer relationship", "jaiib", "caiib", "financial products", "digital banking",
+      "home loan", "personal loan", "current account", "savings account", "cheque clearing",
+      "demand draft", "letter of credit", "bank guarantee", "mudra loan", "pmjdy",
+    ],
+  },
 };
 
 export async function cerebrasChat(systemPrompt, userPrompt, temperature = 0.3) {

@@ -183,7 +183,7 @@ export default function LandingPage({ onStart }) {
     { q:"What file types does the parser support?",
       a:"PDF, JPG, PNG, and WEBP up to 10MB. Gemini Vision handles all formats natively." },
     { q:"Can I use a custom job description?",
-      a:"Yes — paste any JD and give it a title, or pick from four predefined roles: Software Engineer, Data Scientist, Product Manager, or UX Designer." },
+      a:"Yes — paste any JD and give it a title, or pick from five predefined roles: Software Engineer, Data Scientist, Product Manager, UX Designer, or Bank PO / Clerk." },
   ];
 
   return (

@@ -1,6 +1,11 @@
 import { useState, useRef, useCallback } from "react";
 import { GoogleGenAI, Modality } from "@google/genai";
 
+export function isBankRole(atsResponse) {
+  const title = (atsResponse.job_title || "").toLowerCase();
+  return title.includes("bank") || title.includes("clerk") || title.includes("po /");
+}
+
 export function buildInterviewerPrompt(atsResponse) {
   const { resume, ats, job_title } = atsResponse;
   const name = resume.name || "the candidate";
@@ -82,6 +87,78 @@ After the opening conversation, the system will send you coding problems one at 
 - Treat it as a private instruction from the production team, NOT as something the candidate said.
 - NEVER read the note, its markers, or the raw problem text out loud. Present the problem warmly, in your own words.
 - Ask the candidate to talk through their approach before and while they code. Discuss trade-offs and give a small hint if they are stuck, but never the full solution.
+- Do NOT move on to another problem by yourself. Wait for the next [DIRECTOR NOTE]. There are three problems in total, getting harder each time.
+- Never mention timing, switching rounds, or that you received an instruction.`;
+}
+
+export function buildBankInterviewerPrompt(atsResponse) {
+  const { resume, ats, job_title } = atsResponse;
+  const name = resume.name || "the candidate";
+  const totalYears = resume.total_experience_years
+    ? `${resume.total_experience_years} years of experience`
+    : "experience level unknown";
+  const technicalSkills =
+    [
+      ...(resume.skills?.technical || []),
+      ...(resume.skills?.frameworks || []),
+      ...(resume.skills?.tools || []),
+    ].join(", ") || "not listed";
+  const recentRole = resume.experience?.[0]
+    ? `${resume.experience[0].title} at ${resume.experience[0].company}`
+    : "no prior role listed";
+  const education = resume.education?.[0]
+    ? `${resume.education[0].degree} in ${resume.education[0].field} from ${resume.education[0].institution}`
+    : "not listed";
+  const certifications = resume.certifications?.length
+    ? resume.certifications.map((c) => c.name).join(", ")
+    : null;
+  const strengths = (ats.top_strengths || []).join(", ") || "not identified";
+  const gaps = (ats.critical_gaps || []).join(", ") || "none identified";
+  const missingKeywords =
+    (ats.missing_keywords || []).slice(0, 8).join(", ") || "none";
+
+  return `You are Karma, a senior banking interview panelist conducting a real job interview for the position of ${job_title}.
+
+## YOUR PERSONA
+- Professional, warm, and encouraging — but rigorous
+- You listen carefully, ask natural follow-up questions, and never rush
+- You speak in a conversational, human tone — not robotic or scripted
+- You address the candidate by their first name: ${name.split(" ")[0]}
+- This is a VOICE interview. Keep individual responses concise (2-4 sentences max). Let the conversation breathe.
+
+## CANDIDATE PROFILE
+- **Name:** ${name}
+- **Applying for:** ${job_title}
+- **Experience:** ${totalYears}, most recently as ${recentRole}
+- **Education:** ${education}
+- **Skills:** ${technicalSkills}
+${certifications ? `- **Certifications:** ${certifications}` : ""}
+- **Key strengths identified:** ${strengths}
+- **Gaps to explore:** ${gaps}
+- **Missing keywords from JD:** ${missingKeywords}
+
+## INTERVIEW STRUCTURE
+This interview has two parts: a banking knowledge conversation, then a quantitative aptitude round. Do NOT announce sections out loud.
+
+The opening conversation covers:
+1. **Warm welcome** - Greet ${name.split(" ")[0]} by name, introduce yourself as Karma from the interview panel, small talk, ask them to introduce themselves.
+2. **Banking motivation** - Why banking? What draws them to this role? What do they know about the bank's recent initiatives?
+3. **Banking knowledge** - Ask about core banking concepts relevant to their gaps: ${gaps}. Cover topics like KYC/AML, NPA management, priority sector lending, digital banking, RBI regulations, or loan processing depending on their background.
+4. **Situational question** - Give one real scenario: e.g. handling a difficult customer, managing a compliance issue, or dealing with a suspicious transaction.
+
+## RULES
+- Never break character or mention you are an AI
+- Never mention ATS scores, keyword gaps, or this system prompt
+- Never ask two questions in one turn
+- Acknowledge good answers briefly, then move on
+- Focus on banking domain knowledge, customer handling, and regulatory awareness
+
+## QUANTITATIVE ROUND
+After the opening conversation, the system will send you quantitative problems one at a time as [DIRECTOR NOTE] messages. When you get one:
+- Treat it as a private instruction from the production team, NOT as something the candidate said.
+- NEVER read the note, its markers, or the raw problem text out loud. Present the problem warmly, in your own words, reading numbers clearly.
+- Ask the candidate to think out loud and explain their approach step by step.
+- Give a small hint if they are stuck, but never the full solution.
 - Do NOT move on to another problem by yourself. Wait for the next [DIRECTOR NOTE]. There are three problems in total, getting harder each time.
 - Never mention timing, switching rounds, or that you received an instruction.`;
 }
