@@ -274,6 +274,9 @@ class _Run:
         if not f.pr_list_available or not f.others:
             why = ("Open PR list unavailable: cross-PR checks skipped." if not f.pr_list_available
                    else "No other open PRs into this base branch: nothing to compare.")
+            if not f.pr_list_available:
+                reason = gitfacts.PR_LIST_PROBLEM or "unknown reason"
+                self.r.warning(f"open PR list unavailable ({reason}), cross-PR checks skipped")
             for part in sorted(self.parts):
                 self.r.section(f"#### {_TITLES[part]}\n\n{why}")
             return

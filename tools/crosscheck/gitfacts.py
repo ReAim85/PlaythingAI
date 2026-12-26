@@ -38,6 +38,17 @@ _CLEAN_ENV = {
 SAFE_DIFF_FLAGS = ["--no-ext-diff", "--no-textconv", "--no-color"]
 
 
+# Why the open PR list is missing this run (empty when it isn't). Logged here; only the cross-PR check, which
+# needs the list, turns it into a warning, so the ticket and regression checks don't repeat it.
+PR_LIST_PROBLEM = ""
+
+
+def _pr_list_unavailable(reporter, reason: str) -> None:
+    global PR_LIST_PROBLEM
+    PR_LIST_PROBLEM = reason
+    reporter.log(f"open PR list unavailable ({reason})")
+
+
 class GitError(Exception):
     def __init__(self, args: list[str], code: int, stderr: str):
         super().__init__(f"git {' '.join(args)} failed ({code}): {stderr.strip()[:500]}")
@@ -230,7 +241,7 @@ def open_prs(cfg, reporter) -> Optional[list[PullRequest]]:
     """The repo's open PRs from ONE GitHub API call per run, cached in memory and on disk. None = unavailable."""
     slug = repo_slug(cfg)
     if not slug:
-        reporter.warning("open PR list unavailable (repository OWNER/REPO unknown), cross-PR checks skipped")
+        _pr_list_unavailable(reporter, "repository OWNER/REPO unknown")
         return None
     key = (cfg.github_api_url, slug)
     if key in _PR_CACHE:
@@ -277,7 +288,7 @@ def open_prs(cfg, reporter) -> Optional[list[PullRequest]]:
 
     _PR_CACHE[key] = prs
     if prs is None:
-        reporter.warning(f"open PR list unavailable ({reason}), cross-PR checks skipped")
+        _pr_list_unavailable(reporter, reason)
         return None
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)

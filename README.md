@@ -204,6 +204,23 @@ plaything-ai/
 
 ---
 
+## Master demo (pull request checker)
+
+This repo is the showcase for [Master](https://github.com/ReAim85/Master), our pull request checker. It runs as
+Chainguard Checks on every PR (`.chainguard/ci/`, code in `tools/crosscheck/`, tickets in `tickets/`) and checks each
+PR against its ticket and against every other open PR.
+
+The PRs below are **planted on purpose** for the demo (label "planted for demo"):
+
+| PR | Ticket | Planted problem | What Master reports |
+|---|---|---|---|
+| [#1](https://github.com/ReAim85/PlaythingAI/pull/1) | PLAY-5 | Does 2 of the ticket's 3 acceptance criteria | Ticket check fails, then passes after the push that adds the third |
+| [#2](https://github.com/ReAim85/PlaythingAI/pull/2) | PLAY-6 | Copies the old ATS scorer back over the PLAY-3 fix | "This brings back the bug fixed in PLAY-3" |
+| [#3](https://github.com/ReAim85/PlaythingAI/pull/3) | PLAY-7 | A refactor that drops the PLAY-4 job description check | "This removes the feature added in PLAY-4" |
+| [#4](https://github.com/ReAim85/PlaythingAI/pull/4) | PLAY-8 | Rewrites the resume parse block | Conflicts with #6 |
+| [#5](https://github.com/ReAim85/PlaythingAI/pull/5) | PLAY-9 | Built on top of #4 and rewrites its lines | "Merge #4 first", and "This removes code that #4 adds" |
+| [#6](https://github.com/ReAim85/PlaythingAI/pull/6) | PLAY-10 | Edits the same lines as #4 differently | Conflicts with #4 and #5 |
+
 ## Contributing
 
 Contributions are welcome. To get started:
