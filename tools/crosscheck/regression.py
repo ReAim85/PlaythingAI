@@ -355,7 +355,8 @@ def run(facts, reporter, llm, cfg) -> None:
     elif reporter.failed():
         reporter.set_verdict("This PR undoes a fix or a feature")
     else:
-        reporter.set_verdict(f"{len(commits)} earlier commit(s) touched: see below")
+        n = len(commits)
+        reporter.set_verdict(f"May undo earlier work: {n} earlier commit{'s' if n != 1 else ''}, see below")
     if not rows:
         reporter.section("No removed or brought-back code from a bug fix, feature or patch commit.")
         return

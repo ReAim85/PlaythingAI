@@ -19,6 +19,25 @@ _DIFF_RE = re.compile(r'(<untrusted source="diff">)(.*?)(</untrusted>)', re.DOTA
 _FENCE_RE = re.compile(r"```(?:json|JSON)?\s*\n?(.*?)```", re.DOTALL)
 
 
+def _refusal(code: int, detail: str, had_key: bool) -> str:
+    """A plain sentence for a 4xx answer, instead of the provider's raw JSON."""
+    message = detail.strip()
+    try:
+        parsed = json.loads(detail)
+        if isinstance(parsed, list) and parsed:
+            parsed = parsed[0]
+        err = parsed.get("error", parsed) if isinstance(parsed, dict) else {}
+        message = str(err.get("message") or message) if isinstance(err, dict) else message
+    except (ValueError, AttributeError):
+        pass
+    message = " ".join(message.split())[:200]
+    if code in (400, 401, 403) and (not had_key or "api key" in message.lower()):
+        return ("the LLM refused the request because no valid API key reached it "
+                "(in Chainguard Checks, add the stored secret: docs/setup.md step 4; locally, run `master setup`)"
+                + (f". It said: {message}" if message else ""))
+    return f"the LLM answered HTTP {code}" + (f": {message}" if message else "")
+
+
 class LLMError(Exception):
     pass
 
@@ -229,7 +248,7 @@ class LLM:
                     continue
                 if exc.code == 429 or exc.code >= 500:
                     raise _ProviderFailed(f"HTTP {exc.code} {detail}".strip())
-                raise LLMError(f"HTTP {exc.code} from {url}: {detail}".strip())
+                raise LLMError(_refusal(exc.code, detail, bool(key)))
             except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
                 raise _ProviderFailed(f"{type(exc).__name__}: {getattr(exc, 'reason', exc)}")
             try:
