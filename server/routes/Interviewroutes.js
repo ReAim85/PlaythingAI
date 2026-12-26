@@ -14,6 +14,10 @@ router.post('/evaluate', async (req, res, next) => {
       return res.status(400).json({ success: false, error: 'Transcript is empty.' });
     }
 
+    if (typeof jobDescription !== 'string' || jobDescription.trim() === '') {
+      return res.status(400).json({ success: false, error: 'jobDescription is required.' });
+    }
+
     // Format transcript for the prompt — skip raw audio placeholders
     const formatted = transcript
       .filter(e => e.text !== '[audio segment]')
@@ -66,7 +70,13 @@ Return ONLY this JSON:
       .trim();
 
     const evaluation = JSON.parse(cleaned);
-    res.json({ success: true, ...evaluation });
+
+    const dimensionScores = Object.values(evaluation.scores || {}).map(Number);
+    const overall_score = dimensionScores.length
+      ? Math.round((dimensionScores.reduce((sum, n) => sum + n, 0) / dimensionScores.length) * 10) / 10
+      : null;
+
+    res.json({ success: true, ...evaluation, overall_score });
   } catch (err) {
     next(err);
   }
