@@ -41,6 +41,9 @@ class Reporter:
         self.sections: list[str] = []
         self.verdict = ""
         self._agent_chars = 0
+        # GitHub (and Chainguard Checks) only show annotations that point at a file. A finding without one (e.g.
+        # "merge #4 first") is attached to this file, line 1, so it still shows on the PR. Set by main.py.
+        self.default_file = ""
 
     # ---- printed right away ----
 
@@ -90,6 +93,8 @@ class Reporter:
         ordered = sorted(unique, key=lambda a: _SEVERITY.get(a.level, 3))
         shown, dropped = ordered[:MAX_ANNOTATIONS], ordered[MAX_ANNOTATIONS:]
         for a in shown:
+            if not a.file and self.default_file and a.level != "notice":
+                a.file, a.line = self.default_file, 1
             props = []
             if a.file:
                 props.append(f"file={_escape_property(a.file)}")

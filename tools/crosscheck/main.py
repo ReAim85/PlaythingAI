@@ -107,6 +107,12 @@ def run(command: str, allow_gh: bool = False) -> int:
     try:
         facts = gitfacts.gather(cfg, reporter)
         apply_pr_text(facts)
+        try:  # on GitHub, where findings without a file are shown: the first file this PR changes
+            changed = gitfacts.changed_files(*gitfacts.pr_range(facts)) if facts.in_checks else []
+            reporter.default_file = next((p for p in changed if not gitfacts.excluded(p, cfg.diff_exclude)),
+                                         changed[0] if changed else "")
+        except Exception:
+            reporter.default_file = ""
         decide_gh(cfg, reporter, command, allow_gh, facts)
 
         if command == "facts":
