@@ -1,0 +1,1 @@
+Does this diff do everything the ticket asks? List any acceptance criterion it doesn't cover.

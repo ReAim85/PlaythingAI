@@ -1,0 +1,91 @@
+# Master: checks a pull request against its ticket and against every other open pull request.
+# Setup steps: docs/setup.md. What each check does: crosscheck.md, next to this file.
+# On GitHub the checks show as "presubmit / crosscheck / <check>".
+version: 1
+environment:
+  packages: [bash, git, python-3.13]
+  vars:
+    # LLM: any OpenAI-compatible chat endpoint. Delete these two lines to run without an LLM.
+    LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+    LLM_MODEL: gemini-3.6-flash
+    # Fallback, used when the main provider is down. A second Gemini model on the same
+    # endpoint uses the same key and the same stored secret:
+    # LLM_FALLBACK_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+    # LLM_FALLBACK_MODEL: your-second-gemini-model
+    # Or DeepSeek (needs its own stored secret, and api.deepseek.com:443 in egress):
+    # LLM_FALLBACK_BASE_URL: https://api.deepseek.com
+    # LLM_FALLBACK_MODEL: deepseek-chat
+    AGENT_MODE: tools          # tools | text | off
+    AGENT_MAX_STEPS: "10"
+    AGENT_GH: "off"            # "on" lets the AI run read-only gh commands (docs/setup.md)
+    TICKET_SOURCE: file        # file | jira | github | none
+    TICKET_PATTERN: '[A-Z][A-Z0-9]+-\d+'
+    # NO_TICKET_KEY_MODE: fail   # default warn; fail makes a PR title without a ticket key fail the ticket check
+    # For TICKET_SOURCE: jira
+    # JIRA_CLOUD_ID: your-cloud-id
+    # JIRA_SITE: your-team.atlassian.net
+
+checks:
+  ticket:
+    description: Does this pull request do what its ticket asks? Reads the ticket key from the PR title and has an LLM compare the ticket with the diff.
+    docs: crosscheck.md
+    cmd: python3 tools/crosscheck/main.py ticket
+    # identity: crosscheck-llm     # uncomment once identities.yaml is merged into the default branch
+    vars:
+      PR_NUMBER: "${{ context.github.pull_request.number }}"
+      PR_TITLE: "${{ context.github.pull_request.title }}"
+      PR_BODY: "${{ context.github.pull_request.body }}"
+    network:
+      egress:
+        - github.com:443
+        - api.github.com:443
+        - generativelanguage.googleapis.com:443
+        # - api.atlassian.com:443   # TICKET_SOURCE: jira
+    timeout: 15m
+
+  cross-pr:
+    description: Does this pull request undo, clash with, or need to wait for another open pull request? Plain git trial merges, no LLM. Only warns.
+    docs: crosscheck.md
+    cmd: python3 tools/crosscheck/main.py cross-pr
+    advisory: true
+    vars:
+      PR_NUMBER: "${{ context.github.pull_request.number }}"
+    network:
+      egress:
+        - github.com:443
+        - api.github.com:443
+    timeout: 10m
+
+  regression:
+    description: Does this pull request bring back a fixed bug, or remove a feature or patch, by accident? git finds the original commit; an LLM judges whether the change was meant.
+    docs: crosscheck.md
+    cmd: python3 tools/crosscheck/main.py regression
+    # identity: crosscheck-llm     # uncomment once identities.yaml is merged into the default branch
+    vars:
+      PR_NUMBER: "${{ context.github.pull_request.number }}"
+      PR_TITLE: "${{ context.github.pull_request.title }}"
+      PR_BODY: "${{ context.github.pull_request.body }}"
+    network:
+      egress:
+        - github.com:443
+        - api.github.com:443
+        - generativelanguage.googleapis.com:443
+        # - api.atlassian.com:443   # TICKET_SOURCE: jira
+    timeout: 15m
+
+  # Optional: post all findings as one PR comment. Off by default.
+  # It needs the crosscheck-comment GitHub identity in identities.yaml, and a check with a
+  # GitHub identity waits until someone other than the author approves each push.
+  # comment:
+  #   description: Posts Master's findings as one pull request comment and updates it on each push.
+  #   docs: crosscheck.md
+  #   cmd: python3 tools/crosscheck/main.py comment
+  #   advisory: true
+  #   identity: crosscheck-comment
+  #   vars:
+  #     PR_NUMBER: "${{ context.github.pull_request.number }}"
+  #   network:
+  #     egress:
+  #       - github.com:443
+  #       - api.github.com:443
+  #   timeout: 10m

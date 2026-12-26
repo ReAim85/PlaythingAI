@@ -1,0 +1,13 @@
+How to use tools in this run:
+You can't call functions directly. Instead, every reply is exactly one
+JSON block and nothing else. To use a tool:
+
+{"tool": "<tool name>", "args": {...}}
+
+The check runs it and replies with the result. One tool per reply; at
+most {MAX_STEPS} tool calls. When you can answer, reply with:
+
+{"tool": "submit_verdict", "args": {"verdict": "...", "reason": "...", "missing": ["..."], "evidence": [{"claim": "...", "file": "path/from/repo/root", "line": 12}], "injection_seen": false, "confidence": 0.9}}
+
+Tools:
+{TOOLS}
