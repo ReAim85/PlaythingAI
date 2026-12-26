@@ -79,22 +79,30 @@ Return ONLY the JSON object. Do not wrap in markdown.`;
     },
   };
 
-  const result = await model.generateContent([prompt, imagePart]);
-  const text = result.response.text().trim();
+  const extractJSON = (text) => {
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    return start !== -1 && end > start ? text.slice(start, end + 1) : text;
+  };
 
-  const cleaned = text
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```$/i, "")
-    .trim();
+  const maxAttempts = Math.max(1, Number(process.env.RESUME_PARSE_ATTEMPTS) || 2);
+  let lastError;
+  let lastRaw = "";
 
-  try {
-    return JSON.parse(cleaned);
-  } catch (e) {
-    throw new Error(
-      `orchestrator: Gemini parse failed — ${e.message}\nRaw output: ${cleaned.slice(0, 300)}`
-    );
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const result = await model.generateContent([prompt, imagePart]);
+    lastRaw = result.response.text().trim();
+    try {
+      return JSON.parse(extractJSON(lastRaw));
+    } catch (e) {
+      lastError = e;
+      console.warn(`[orchestrator] resume parse attempt ${attempt}/${maxAttempts} failed: ${e.message}`);
+    }
   }
+
+  throw new Error(
+    `orchestrator: Gemini parse failed after ${maxAttempts} attempts — ${lastError.message}\nRaw output: ${lastRaw.slice(0, 300)}`
+  );
 }
 
 export async function orchestrateResumeAnalysis(fileBuffer, mimeType, jdInput) {
