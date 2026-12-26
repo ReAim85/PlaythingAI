@@ -80,7 +80,11 @@ Return ONLY the JSON object. Do not wrap in markdown.`;
   };
 
   const result = await model.generateContent([prompt, imagePart]);
-  const text = result.response.text().trim();
+  const text = (result.response.text() || "").trim();
+  const unreadable = "Could not read the resume. Try a clearer file.";
+  if (!text) {
+    throw new Error(unreadable);
+  }
 
   const cleaned = text
     .replace(/^```json\s*/i, "")
@@ -88,13 +92,18 @@ Return ONLY the JSON object. Do not wrap in markdown.`;
     .replace(/```$/i, "")
     .trim();
 
+  let parsed;
   try {
-    return JSON.parse(cleaned);
+    parsed = JSON.parse(cleaned);
   } catch (e) {
     throw new Error(
       `orchestrator: Gemini parse failed — ${e.message}\nRaw output: ${cleaned.slice(0, 300)}`
     );
   }
+  if (!parsed?.name) {
+    throw new Error(unreadable);
+  }
+  return parsed;
 }
 
 export async function orchestrateResumeAnalysis(fileBuffer, mimeType, jdInput) {
