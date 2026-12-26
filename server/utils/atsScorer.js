@@ -4,13 +4,15 @@ export function computeHeuristicATS(resumeJSON, jdKeywords, jdText) {
   const scores = {};
   const resumeText = JSON.stringify(resumeJSON).toLowerCase();
 
+  // A short custom JD can leave no keywords at all; 0 / 0 would make every score NaN.
+  const keywordCount = jdKeywords.length;
+  const keywordShare = (hits, points) =>
+    keywordCount === 0 ? 0 : Math.round((hits / keywordCount) * points);
+
   const matchedKeywords = jdKeywords.filter((kw) =>
     resumeText.includes(kw.toLowerCase())
   );
-  const keywordScore = Math.min(
-    35,
-    Math.round((matchedKeywords.length / jdKeywords.length) * 35)
-  );
+  const keywordScore = Math.min(35, keywordShare(matchedKeywords.length, 35));
   scores.keyword = {
     score: keywordScore,
     max: 35,
@@ -30,7 +32,7 @@ export function computeHeuristicATS(resumeJSON, jdKeywords, jdText) {
   const expKeywordHits = jdKeywords.filter((kw) =>
     expText.includes(kw.toLowerCase())
   ).length;
-  expScore += Math.min(5, Math.round((expKeywordHits / jdKeywords.length) * 10));
+  expScore += Math.min(5, keywordShare(expKeywordHits, 10));
   scores.experience = { score: Math.min(20, expScore), max: 20 };
 
   const allSkills = [
@@ -41,10 +43,7 @@ export function computeHeuristicATS(resumeJSON, jdKeywords, jdText) {
   const skillMatches = jdKeywords.filter((kw) =>
     allSkills.some((s) => s.includes(kw.toLowerCase()))
   ).length;
-  const skillScore = Math.min(
-    20,
-    Math.round((skillMatches / jdKeywords.length) * 20)
-  );
+  const skillScore = Math.min(20, keywordShare(skillMatches, 20));
   scores.skills = { score: skillScore, max: 20 };
 
   let eduScore = 0;
