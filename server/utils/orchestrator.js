@@ -79,21 +79,24 @@ Return ONLY the JSON object. Do not wrap in markdown.`;
     },
   };
 
-  const result = await model.generateContent([prompt, imagePart]);
-  const text = result.response.text().trim();
+  const extractJSON = (text) => {
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    return start !== -1 && end > start ? text.slice(start, end + 1) : text;
+  };
 
-  const cleaned = text
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```$/i, "")
-    .trim();
-
-  try {
-    return JSON.parse(cleaned);
-  } catch (e) {
-    throw new Error(
-      `orchestrator: Gemini parse failed — ${e.message}\nRaw output: ${cleaned.slice(0, 300)}`
-    );
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const result = await model.generateContent([prompt, imagePart]);
+    const raw = result.response.text().trim();
+    try {
+      return JSON.parse(extractJSON(raw));
+    } catch (e) {
+      if (attempt === 2) {
+        throw new Error(
+          `orchestrator: Gemini parse failed — ${e.message}\nRaw output: ${raw.slice(0, 300)}`
+        );
+      }
+    }
   }
 }
 
