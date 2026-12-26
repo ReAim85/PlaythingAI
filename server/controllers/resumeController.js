@@ -1,4 +1,5 @@
 import multer from "multer";
+import fs from "fs-extra";
 import { fileURLToPath } from "url";
 import path from "path";
 import { orchestrateResumeAnalysis } from "../utils/orchestrator.js";
@@ -36,53 +37,36 @@ export const getJdOptions = (_req, res) => {
   res.json({ success: true, options });
 };
 
+function resolveJdInput(body) {
+  if (body.jd_key) {
+    if (!PREDEFINED_JDS[body.jd_key]) {
+      return { error: `Invalid jd_key. Valid options: ${Object.keys(PREDEFINED_JDS).join(", ")}` };
+    }
+    return { jdInput: body.jd_key };
+  }
+  if (body.jd_text) {
+    return { jdInput: { text: body.jd_text, title: body.jd_title || "Custom Role" } };
+  }
+  return { error: "Provide either jd_key (predefined) or jd_text (custom job description)." };
+}
+
 export const analyzeResume = async (req, res, next) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, error: "No resume file uploaded." });
+  }
+
   try {
-    if (!req.file) {
-      return res.status(400).json({ success: false, error: "No resume file uploaded." });
+    const { jdInput, error } = resolveJdInput(req.body);
+    if (error) {
+      return res.status(400).json({ success: false, error });
     }
 
-    let jdInput;
-    if (req.body.jd_key) {
-      if (!PREDEFINED_JDS[req.body.jd_key]) {
-        return res.status(400).json({
-          success: false,
-          error: `Invalid jd_key. Valid options: ${Object.keys(PREDEFINED_JDS).join(", ")}`,
-        });
-      }
-      jdInput = req.body.jd_key;
-    } else if (req.body.jd_text) {
-      const jdText = String(req.body.jd_text).trim();
-      if (jdText.length < MIN_JD_TEXT_CHARS) {
-        return res.status(400).json({
-          success: false,
-          error: `jd_text is too short to score against. Paste at least ${MIN_JD_TEXT_CHARS} characters of the job description.`,
-        });
-      }
-      jdInput = {
-        text: jdText,
-        title: req.body.jd_title || "Custom Role",
-      };
-    } else {
-      return res.status(400).json({
-        success: false,
-        error: "Provide either jd_key (predefined) or jd_text (custom job description).",
-      });
-    }
-
-    const { default: fs } = await import("fs-extra");
     const fileBuffer = await fs.readFile(req.file.path);
-
     const result = await orchestrateResumeAnalysis(fileBuffer, req.file.mimetype, jdInput);
-
-    await fs.remove(req.file.path);
-
     res.json(result);
   } catch (err) {
-    if (req.file?.path) {
-      const { default: fs } = await import("fs-extra");
-      await fs.remove(req.file.path).catch(() => {});
-    }
     next(err);
+  } finally {
+    await fs.remove(req.file.path).catch(() => {});
   }
 };
