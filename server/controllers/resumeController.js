@@ -7,6 +7,8 @@ import { PREDEFINED_JDS } from "../utils/resumeConfig.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const MIN_JD_TEXT_CHARS = 80;
+
 const storage = multer.diskStorage({
   destination: path.join(__dirname, "../uploads"),
   filename: (_req, file, cb) => {
@@ -50,8 +52,15 @@ export const analyzeResume = async (req, res, next) => {
       }
       jdInput = req.body.jd_key;
     } else if (req.body.jd_text) {
+      const jdText = String(req.body.jd_text).trim();
+      if (jdText.length < MIN_JD_TEXT_CHARS) {
+        return res.status(400).json({
+          success: false,
+          error: `jd_text is too short to score against. Paste at least ${MIN_JD_TEXT_CHARS} characters of the job description.`,
+        });
+      }
       jdInput = {
-        text: req.body.jd_text,
+        text: jdText,
         title: req.body.jd_title || "Custom Role",
       };
     } else {
