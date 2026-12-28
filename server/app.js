@@ -52,7 +52,8 @@ app.use(
 // Razorpay signs the exact bytes it sends, so the webhook needs the raw body (before the JSON parser).
 app.post("/api/billing/webhook", express.raw({ type: "*/*", limit: "256kb" }), webhookHandler);
 
-app.use(express.json({ limit: "1mb" }));
+// 2 MB: the largest interview transcript allowed (400 entries x 4,000 characters) plus room.
+app.use(express.json({ limit: "2mb" }));
 
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
 

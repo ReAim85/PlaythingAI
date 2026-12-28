@@ -1,103 +1,10 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { GEMINI_API_KEY, PREDEFINED_JDS, extractKeywordsFromText } from "./resumeConfig.js";
+import { parseResume } from "../lib/gemini.js";
+import { PREDEFINED_JDS, extractKeywordsFromText } from "./resumeConfig.js";
 import { runATSScorer } from "./atsScorer.js";
 import { runAtsFixer } from "./atsFixer.js";
 
-async function parseResumeWithGemini(fileBuffer, mimeType) {
-  const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
-  const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite-preview" });
-
-  const prompt = `You are a resume parser. Extract all information from this resume and return ONLY valid JSON with no markdown, no backticks, no explanation.
-
-The JSON must strictly follow this structure:
-{
-  "name": "Full Name (REQUIRED - extract from resume header)",
-  "email": "email address or null",
-  "phone": "phone number or null",
-  "location": "city, state/country or null",
-  "linkedin": "linkedin url or null",
-  "github": "github url or null",
-  "portfolio": "portfolio url or null",
-  "summary": "professional summary/objective text or null",
-  "total_experience_years": number or null,
-  "skills": {
-    "technical": ["skill1", "skill2"],
-    "soft": ["skill1", "skill2"],
-    "languages": ["language1"],
-    "tools": ["tool1", "tool2"],
-    "frameworks": ["framework1"]
-  },
-  "experience": [
-    {
-      "company": "Company Name",
-      "title": "Job Title",
-      "location": "city or null",
-      "start_date": "Mon YYYY or YYYY",
-      "end_date": "Mon YYYY or Present",
-      "duration_months": number or null,
-      "responsibilities": ["bullet point 1", "bullet point 2"],
-      "achievements": ["quantified achievement 1"]
-    }
-  ],
-  "education": [
-    {
-      "institution": "University Name",
-      "degree": "Degree Type",
-      "field": "Field of Study",
-      "gpa": number or null,
-      "start_year": number or null,
-      "end_year": number or null,
-      "honors": "honors or null"
-    }
-  ],
-  "certifications": [
-    {
-      "name": "Certification Name",
-      "issuer": "Issuing Body",
-      "year": number or null
-    }
-  ],
-  "projects": [
-    {
-      "name": "Project Name",
-      "description": "short description",
-      "technologies": ["tech1"],
-      "url": "url or null"
-    }
-  ],
-  "publications": [],
-  "awards": [],
-  "volunteer": []
-}
-
-Return ONLY the JSON object. Do not wrap in markdown.`;
-
-  const imagePart = {
-    inlineData: {
-      data: fileBuffer.toString("base64"),
-      mimeType,
-    },
-  };
-
-  const result = await model.generateContent([prompt, imagePart]);
-  const text = result.response.text().trim();
-
-  const cleaned = text
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```$/i, "")
-    .trim();
-
-  try {
-    return JSON.parse(cleaned);
-  } catch (e) {
-    throw new Error(
-      `orchestrator: Gemini parse failed — ${e.message}\nRaw output: ${cleaned.slice(0, 300)}`
-    );
-  }
-}
-
-export async function orchestrateResumeAnalysis(fileBuffer, mimeType, jdInput) {
+// apiKey: the Gemini key that parses the resume (the user's own saved key, or the server's).
+export async function orchestrateResumeAnalysis(fileBuffer, mimeType, jdInput, apiKey) {
   let jdText, jdKeywords, jdTitle;
 
   if (typeof jdInput === "string" && PREDEFINED_JDS[jdInput]) {
@@ -115,11 +22,13 @@ export async function orchestrateResumeAnalysis(fileBuffer, mimeType, jdInput) {
     );
   }
 
-  const resumeJSON = await parseResumeWithGemini(fileBuffer, mimeType);
+  const resumeJSON = await parseResume(fileBuffer, mimeType, apiKey);
 
   const { heuristic, result: atsResult } = await runATSScorer(resumeJSON, jdText, jdKeywords);
 
-  const finalScore = Math.min(100, Math.max(0, atsResult.ats_score));
+  // A whole number from 0 to 100 (it's stored in an INTEGER column); the heuristic score if the LLM's isn't a number.
+  const llmScore = typeof atsResult.ats_score === "string" ? Number.parseFloat(atsResult.ats_score) : atsResult.ats_score;
+  const finalScore = Math.min(100, Math.max(0, Math.round(Number.isFinite(llmScore) ? llmScore : heuristic.total_score)));
   const passed = finalScore >= 65;
 
   const response = {
@@ -143,12 +52,17 @@ export async function orchestrateResumeAnalysis(fileBuffer, mimeType, jdInput) {
   };
 
   if (!passed) {
-    response.improvements = await runAtsFixer(
-      resumeJSON,
-      jdText,
-      atsResult,
-      heuristic.missing_keywords
-    );
+    // The tips are extra: if they fail, still return the score instead of failing the whole analysis.
+    try {
+      response.improvements = await runAtsFixer(
+        resumeJSON,
+        jdText,
+        atsResult,
+        heuristic.missing_keywords
+      );
+    } catch (err) {
+      console.error("[orchestrator] resume tips failed:", err.message);
+    }
   }
 
   return response;

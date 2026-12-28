@@ -1,4 +1,4 @@
-import { cerebrasChat } from "./resumeConfig.js";
+import { cerebrasChat } from "../lib/cerebras.js";
 
 export async function runAtsFixer(resumeJSON, jdText, atsResult, missingKeywords) {
   const systemPrompt = `You are a professional resume coach and ATS optimization expert.
