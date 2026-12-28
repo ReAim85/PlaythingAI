@@ -12,6 +12,7 @@ import { AppError, badRequest, notFound, unavailable, validate } from "../lib/er
 import { createOrder, verifyPaymentSignature, verifyWebhookSignature } from "../lib/razorpay.js";
 import { loadPublicUser } from "../lib/users.js";
 import { requireAuth, requireVerified } from "../middleware/auth.js";
+import { limiter } from "../lib/rateLimits.js";
 
 const router = Router();
 
@@ -44,7 +45,10 @@ router.get("/packs", (_req, res) => {
 
 const orderSchema = z.object({ packId: z.string().max(40) });
 
-router.post("/orders", requireAuth, requireVerified, async (req, res) => {
+// Each order is a Razorpay API call: plenty for real buyers, not enough to hammer Razorpay through us.
+const orderLimit = limiter({ name: "billing-orders", windowMs: 60 * 60_000, limit: 20, by: "user" });
+
+router.post("/orders", requireAuth, requireVerified, orderLimit, async (req, res) => {
   if (!config.razorpay.enabled) throw paymentsDisabled();
   const pack = getPack(validate(orderSchema, req.body).packId);
   if (!pack) throw badRequest("Unknown pack.");

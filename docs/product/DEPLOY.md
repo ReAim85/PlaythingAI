@@ -45,11 +45,14 @@ and a Vercel preview, with Razorpay **test** keys), then repeat for production.
 1. Dashboard -> Test mode -> API keys: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`.
 2. Webhooks -> add `https://<your-api>/api/billing/webhook`, a secret (`RAZORPAY_WEBHOOK_SECRET`), events
    `payment.captured` and `order.paid`.
-3. Payments stay switched off (the site shows "coming soon") until all three variables are set.
-4. Test a purchase with Razorpay's test-mode cards or UPI IDs (from their docs), check the credits arrive, then check
+3. Account settings -> Payment capture: keep **automatic capture** on (Razorpay's default). `/api/billing/verify`
+   credits a payment from Checkout's signature, which assumes the payment is captured; with manual capture you would
+   credit money you haven't collected.
+4. Payments stay switched off (the site shows "coming soon") until all three variables are set.
+5. Test a purchase with Razorpay's test-mode cards or UPI IDs (from their docs), check the credits arrive, then check
    the `payments` row says `paid`.
-5. Going live: complete KYC, make sure the legal pages are filled in, switch to live keys and add the live webhook.
-6. Prices live in `server/config/pricing.js` (in paise). Check them against your Gemini Live cost per interview.
+6. Going live: complete KYC, make sure the legal pages are filled in, switch to live keys and add the live webhook.
+7. Prices live in `server/config/pricing.js` (in paise). Check them against your Gemini Live cost per interview.
 
 ## 5. Resend (email)
 Verify a sending domain, create an API key: `RESEND_API_KEY`, and set `EMAIL_FROM` to an address on that domain.
@@ -65,6 +68,11 @@ printed in the server log instead.)
 - [ ] Save a Gemini key in Settings: only the last 4 characters show; start a BYOK interview: credits don't change.
 - [ ] Forgot password: the email arrives, the new password works, the old session is logged out.
 - [ ] Export my data, then delete the account: you can't log in again.
+- [ ] Talk past 20 minutes: the browser ends the interview. (Also check whether Gemini itself cuts the session when
+      the token expires: if not, a modified browser could keep talking on your key until Gemini's own session limit.)
+- [ ] The interviewer still follows the resume and job description: the token locks only the model, and the
+      system prompt is sent by the browser. If Alex ignores the resume, check `lockAdditionalFields` in
+      `server/lib/gemini.js`.
 - [ ] From another website's console, `fetch("<api>/api/auth/me")`: the browser blocks it (CORS).
 
 ## 7. Running it day to day
