@@ -4,6 +4,12 @@ import {
   Box, VStack, HStack, Text, Button, Select, Textarea,
   Input, Icon, Badge, Spinner, useToast,
 } from '@chakra-ui/react';
+import { api } from '../lib/api';
+
+// the server's limits (docs/product/API.md): 5 MB files, custom job descriptions of 80 to 10,000 characters.
+const MAX_FILE_MB = 5;
+const JD_MIN_CHARS = 80;
+const JD_MAX_CHARS = 10000;
 
 const JD_OPTIONS = [
   { key: 'software_engineer', label: 'Software Engineer' },
@@ -53,8 +59,8 @@ export default function UploadResume({ onAnalysisComplete }) {
       toast({ title: 'Invalid file type', description: 'Upload a PDF or image (jpg, png, webp)', status: 'error', duration: 3000, isClosable: true });
       return;
     }
-    if (f.size > 10 * 1024 * 1024) {
-      toast({ title: 'File too large', description: 'Max file size is 10MB', status: 'error', duration: 3000, isClosable: true });
+    if (f.size > MAX_FILE_MB * 1024 * 1024) {
+      toast({ title: 'File too large', description: `Max file size is ${MAX_FILE_MB}MB`, status: 'error', duration: 3000, isClosable: true });
       return;
     }
     setFile(f);
@@ -75,6 +81,10 @@ export default function UploadResume({ onAnalysisComplete }) {
       toast({ title: 'Job description required', description: 'Paste a job description or switch to predefined', status: 'warning', duration: 3000, isClosable: true });
       return;
     }
+    if (jdMode === 'custom' && (jdText.trim().length < JD_MIN_CHARS || jdText.trim().length > JD_MAX_CHARS)) {
+      toast({ title: 'Job description length', description: `Paste between ${JD_MIN_CHARS} and ${JD_MAX_CHARS.toLocaleString('en-IN')} characters of the job description`, status: 'warning', duration: 4000, isClosable: true });
+      return;
+    }
 
     setLoading(true);
     try {
@@ -87,12 +97,8 @@ export default function UploadResume({ onAnalysisComplete }) {
         if (jdTitle) formData.append('jd_title', jdTitle);
       }
 
-      const res = await fetch(`${import.meta.env.VITE_BE_URL}/api/resume/analyze`, { method: 'POST', body: formData });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Analysis failed');
-      }
-      const data = await res.json();
+      // the response is the ats result plus the analysisId that starting an interview needs.
+      const data = await api('/api/resume/analyze', { method: 'POST', formData });
       onAnalysisComplete(data);
     } catch (err) {
       toast({ title: 'Analysis failed', description: err.message, status: 'error', duration: 5000, isClosable: true });
@@ -172,7 +178,7 @@ export default function UploadResume({ onAnalysisComplete }) {
                     Drop your resume here
                   </Text>
                   <Text color="gray.600" fontSize="xs">
-                    PDF, JPG, PNG, WEBP · Max 10MB
+                    PDF, JPG, PNG, WEBP · Max {MAX_FILE_MB}MB
                   </Text>
                 </VStack>
                 <Button

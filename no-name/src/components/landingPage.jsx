@@ -1,9 +1,10 @@
 import {
-  Box, VStack, HStack, Text, Button, Flex, Grid,
+  Box, VStack, HStack, Text, Button, Grid,
   Accordion, AccordionItem, AccordionButton, AccordionPanel, AccordionIcon, Image
 } from '@chakra-ui/react';
 import image1 from "../assets/1-ss.png"
 import karma from "../assets/KarmaPage.jpeg"
+import { SiteNav, Footer } from './layout';
 
 const FONTS = `@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap');`;
 
@@ -181,7 +182,7 @@ export default function LandingPage({ onStart }) {
     { q:"What happens if my score is below 65?",
       a:"A dedicated fixer agent runs automatically and returns a structured improvement plan ranked by impact — keywords to add, section-by-section suggestions, and quick wins." },
     { q:"What file types does the parser support?",
-      a:"PDF, JPG, PNG, and WEBP up to 10MB. Gemini Vision handles all formats natively." },
+      a:"PDF, JPG, PNG, and WEBP up to 5MB. Gemini Vision handles all formats natively." },
     { q:"Can I use a custom job description?",
       a:"Yes — paste any JD and give it a title, or pick from five predefined roles: Software Engineer, Data Scientist, Product Manager, UX Designer, or Bank PO / Clerk." },
   ];
@@ -198,37 +199,7 @@ export default function LandingPage({ onStart }) {
       `}</style>
 
       {/* ── Navbar ────────────────────────────────────────────────────────── */}
-      <Box as="nav" position="sticky" top={0} zIndex={100}
-        bg={`${C.bg}F0`} backdropFilter="blur(16px)"
-        borderBottom="1px solid" borderColor={C.border}
-        px={{ base: 5, md: 10 }} py={4}>
-        <Flex align="center" justify="space-between" maxW="1100px" mx="auto">
-          <HStack spacing={2}>
-            <Box w="28px" h="28px" bg={C.navy} borderRadius="8px"
-              display="flex" alignItems="center" justifyContent="center">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-                stroke="white" strokeWidth="2">
-                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-              </svg>
-            </Box>
-            <Text fontSize="md" fontWeight="600" color={C.heading}>
-              Plaything<Text as="span" color={C.muted}>.AI</Text>
-            </Text>
-          </HStack>
-
-          <HStack spacing={8} display={{ base:'none', md:'flex' }}>
-            {[['Features','#features'],['How it works','#how-it-works'],['FAQ','#faq']].map(([l,h]) => (
-              <Text key={l} as="a" href={h} fontSize="sm" color={C.muted}
-                cursor="pointer" _hover={{ color: C.heading }} transition="color 0.15s">
-                {l}
-              </Text>
-            ))}
-          </HStack>
-
-          <NavyBtn onClick={onStart}>Try Free</NavyBtn>
-        </Flex>
-      </Box>
+      <SiteNav anchors={[['Features','#features'],['How it works','#how-it-works'],['FAQ','#faq']]} />
 
 
       {/* ── Hero ──────────────────────────────────────────────────────────── */}
@@ -489,7 +460,7 @@ export default function LandingPage({ onStart }) {
               <Text fontSize="md" color="rgba(255,255,255,0.5)"
                 maxW="400px" lineHeight="1.7">
                 Upload your resume and get your ATS score in under 30 seconds.
-                No account needed.
+                Sign up free: your first interview is on us.
               </Text>
               <Button onClick={onStart} bg="white" color={C.navy}
                 fontWeight="600" fontSize="sm"
@@ -506,28 +477,7 @@ export default function LandingPage({ onStart }) {
       </Box>
 
       {/* ── Footer ────────────────────────────────────────────────────────── */}
-      <Box borderTop="1px solid" borderColor={C.border}
-        bg={C.bg} px={{ base:5, md:10 }} py={8}>
-        <Flex maxW="1100px" mx="auto" align="center" justify="space-between"
-          direction={{ base:'column', md:'row' }} gap={4}>
-          <HStack spacing={2}>
-            <Box w="22px" h="22px" bg={C.navy} borderRadius="6px"
-              display="flex" alignItems="center" justifyContent="center">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none"
-                stroke="white" strokeWidth="2.5">
-                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-              </svg>
-            </Box>
-            <Text fontSize="sm" color={C.muted}>
-              Plaything<Text as="span" color={C.heading}>.AI</Text>
-            </Text>
-          </HStack>
-          <Text fontSize="xs" color={C.dim}>
-            Gemini Vision · Cerebras Llama · Google Live API
-          </Text>
-        </Flex>
-      </Box>
+      <Footer />
     </Box>
   );
 }

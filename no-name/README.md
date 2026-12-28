@@ -1,3 +1,28 @@
+# PlaythingAI frontend
+
+React 19, Vite, Chakra UI v2 and react-router. It talks to the API in `../server`; the contract is
+`../docs/product/API.md`.
+
+- **Environment:** `VITE_BE_URL` is the API origin (for example `https://your-api.up.railway.app`, no trailing slash);
+  `VITE_SUPPORT_EMAIL` is shown on the contact and legal pages.
+- **Scripts:** `npm run dev`, `npm run build`, `npm run lint`, `npm test` (vitest in jsdom, offline: fetch is mocked).
+- **Before going live:** replace the `[placeholders]` in `src/lib/business.js` (business name, address, phone, city,
+  grievance officer). The legal pages highlight them until you do.
+
+## Deploying on Vercel: the Content-Security-Policy
+
+`vercel.json` adds the SPA fallback and the security headers. It is plain JSON (no comments allowed), so the notes live here:
+
+- `connect-src` allows the API only on `https://*.up.railway.app`. **If the API moves to a custom domain, add that origin
+  to `connect-src`** (for example `connect-src 'self' https://api.example.com wss://generativelanguage.googleapis.com ...`),
+  otherwise the browser blocks every API call. Keep the Gemini (`generativelanguage.googleapis.com`, https and wss) and
+  Razorpay (`api.razorpay.com`, `lumberjack.razorpay.com`) entries.
+- The audio worklet (`/recorder-worklet.js`) is loaded under `script-src 'self'`; Razorpay Checkout needs
+  `script-src https://checkout.razorpay.com` and `frame-src https://api.razorpay.com https://checkout.razorpay.com`.
+- If the browser console reports a CSP violation (for example from Razorpay Checkout), add the domain it names to the
+  directive it names. If Razorpay keeps adding hosts, `https://*.razorpay.com` in `script-src`, `connect-src` and
+  `frame-src` is the broader fallback.
+
 # React + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

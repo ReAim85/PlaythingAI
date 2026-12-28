@@ -1,15 +1,42 @@
 // components/Interviewer.jsx
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
-  Box, VStack, HStack, Text, Button, Badge, Avatar, Spinner, SimpleGrid, Textarea,
+  Box, VStack, HStack, Text, Button, Badge, Avatar, Spinner, SimpleGrid, Textarea, Link, useToast,
 } from '@chakra-ui/react';
 import { useGeminiLive, buildInterviewerPrompt, buildBankInterviewerPrompt, isBankRole } from '../hooks/useGeminiLive';
 import { dsaQuestions, transitionNote, formatProblemDirective } from '../data/dsaQuestions';
 import { bankQuestions, bankTransitionNote, formatBankQuestionDirective } from '../data/bankQuestions';
+import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { formatClock } from '../lib/format';
 
 // how long the opening resume chat runs before we switch to coding.
 // lower this (for example to 20) when you want to test the switch without waiting.
 const TRANSITION_AT_SECONDS = 180;
+
+// the clock turns red for the last two minutes.
+const LOW_TIME_SECONDS = 120;
+
+// the server takes at most 400 transcript entries of at most 4,000 characters each, as { role, text }.
+function toServerTranscript(entries) {
+  return entries
+    .filter((e) => (e.role === 'interviewer' || e.role === 'candidate') && e.text && e.text.trim())
+    .map((e) => ({ role: e.role, text: e.text.trim().slice(0, 4000) }))
+    .slice(-400);
+}
+
+// what happened to the credit when a call never got going (see POST /api/interviews/:id/fail).
+function creditMessage(failure) {
+  if (failure.mode === 'byok') {
+    return failure.dropped
+      ? 'No credit was used: this interview ran on your own Gemini key. Check that the key is still valid in Settings.'
+      : 'No credit was used: this interview ran on your own Gemini key.';
+  }
+  if (failure.refunded) return 'Your credit has been returned.';
+  if (failure.confirmed) return "The credit couldn't be returned automatically. If you think that's wrong, contact us.";
+  return "We couldn't confirm whether your credit was returned. Check your balance on the dashboard.";
+}
 
 // ── Icons ──────────────────────────────────────────────────────────────────────
 const MicIcon = ({ muted }) => (
@@ -99,28 +126,11 @@ function Waveform({ active }) {
   );
 }
 
-// ── Timer ─────────────────────────────────────────────────────────────────────
-function useElapsed(running) {
-  const [elapsed, setElapsed] = useState(0);
-  const ref = useRef(null);
-  useEffect(() => {
-    if (running) {
-      ref.current = setInterval(() => setElapsed(e => e + 1), 1000);
-    } else {
-      clearInterval(ref.current);
-      if (!running) setElapsed(0);
-    }
-    return () => clearInterval(ref.current);
-  }, [running]);
-  const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
-  const ss = String(elapsed % 60).padStart(2, '0');
-  return `${mm}:${ss}`;
-}
-
 // ── Karma card ────────────────────────────────────────────────────────────────
-// the avatar, waveform and timer. shown big during the resume chat and again
+// the avatar, waveform and the countdown. shown big during the resume chat and again
 // (smaller) next to the editor during the coding round, so we keep it in one place.
-function KarmaCard({ isLive, isConnecting, isSpeaking, elapsed }) {
+function KarmaCard({ isLive, isConnecting, isSpeaking, secondsLeft }) {
+  const lowTime = secondsLeft <= LOW_TIME_SECONDS;
   return (
     <Box
       className={isLive && isSpeaking ? 'karma-card-speaking' : ''}
@@ -175,10 +185,10 @@ function KarmaCard({ isLive, isConnecting, isSpeaking, elapsed }) {
 
           {isLive && (
             <Badge
-              bg="rgba(251,191,36,0.1)"
-              color="amber.400"
+              bg={lowTime ? 'rgba(239,68,68,0.1)' : 'rgba(251,191,36,0.1)'}
+              color={lowTime ? 'red.400' : 'amber.400'}
               border="1px solid"
-              borderColor="rgba(251,191,36,0.2)"
+              borderColor={lowTime ? 'rgba(239,68,68,0.3)' : 'rgba(251,191,36,0.2)'}
               fontSize="sm"
               fontWeight="600"
               px={4}
@@ -186,8 +196,10 @@ function KarmaCard({ isLive, isConnecting, isSpeaking, elapsed }) {
               borderRadius="full"
               fontvariantnumeric="tabular-nums"
               letterSpacing="0.05em"
+              title="Time left"
+              aria-label={`${formatClock(secondsLeft)} left`}
             >
-              {elapsed}
+              {formatClock(secondsLeft)}
             </Badge>
           )}
         </VStack>
@@ -256,13 +268,29 @@ function LiveControls({ onEnd, muted, onToggleMute }) {
   );
 }
 
-export default function Interviewer({ atsData, onInterviewEnd }) {
+// mode: 'credit' (spends 1 credit) or 'byok' (runs on the user's own gemini key), chosen on the ats screen.
+export default function Interviewer({ atsData, mode, onInterviewEnd }) {
   const {
     startInterview, stopInterview, getAlexTranscript,
-    sendDirective, appendTranscriptEntry, isSpeaking, status, error,
+    sendDirective, appendTranscriptEntry, isSpeaking, status, error, goAway,
   } = useGeminiLive();
+  const { user, setUser } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
   const [muted, setMuted] = useState(false);
-  const elapsed = useElapsed(status === 'live');
+
+  // the interview the server created for this call: { interviewId, maxMinutes, mode }.
+  const [session, setSession] = useState(null);
+  const [secondsLeft, setSecondsLeft] = useState(null);
+  // set when the call never got going: what to tell the user about their credit.
+  const [failure, setFailure] = useState(null);
+  // the server's daily budget for interviews on its own key is used up (503 daily_limit_reached).
+  const [limitReached, setLimitReached] = useState(false);
+  const liveSinceRef = useRef(null);
+  const endedRef = useRef(false); // the call is over (ended, timed out, dropped or left)
+  const leftRef = useRef(false); // the page was left
+  const prevStatusRef = useRef(status);
+  const clockSeconds = secondsLeft ?? (session ? session.maxMinutes * 60 : 0);
 
   const isBank = isBankRole(atsData);
   const questions = isBank ? bankQuestions : dsaQuestions;
@@ -299,17 +327,63 @@ export default function Interviewer({ atsData, onInterviewEnd }) {
     return () => clearTimeout(timer);
   }, [isLive, phase, sendDirective, isBank]);
 
+  // the hook asks for this once the audio is ready. the mic is checked first so a blocked mic never
+  // costs a credit; then the server creates the interview (spending the credit in "credit" mode) and
+  // hands back the live token and model.
+  const createSession = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+    } catch {
+      throw new Error('Allow microphone access in your browser to start the interview. No credit was used.');
+    }
+
+    let data;
+    try {
+      data = await api('/api/interviews', { method: 'POST', body: { analysisId: atsData.analysisId, mode } });
+    } catch (err) {
+      // no credit is spent here; the hook shows the server's message.
+      if (err.code === 'daily_limit_reached') setLimitReached(true);
+      if (err.code === 'no_credits') {
+        toast({
+          status: 'info',
+          title: 'You need a credit for this interview',
+          description: 'Buy a pack, or add your own Gemini key in Settings to practise for free.',
+          isClosable: true,
+        });
+        navigate('/app/billing', { state: { returnTo: `/app/practice?analysis=${atsData.analysisId}` } });
+      }
+      throw err;
+    }
+
+    if (leftRef.current) {
+      // the page was left while the interview was being created: hand the credit straight back.
+      api(`/api/interviews/${data.interviewId}/fail`, { method: 'POST', body: { reason: 'left_page' } }).catch(() => {});
+      throw new Error('The interview was cancelled.');
+    }
+    if (data.user) setUser(data.user);
+    setSession({ interviewId: data.interviewId, maxMinutes: Number(data.maxMinutes) || 10, mode: data.mode || mode });
+    return { token: data.token, model: data.model };
+  };
+
   const handleStart = () => {
-    if (status !== 'idle') return;
+    if (isLive || isConnecting) return;
+    endedRef.current = false;
+    liveSinceRef.current = null;
+    setFailure(null);
+    setLimitReached(false);
+    setSession(null);
+    setSecondsLeft(null);
     transitionedRef.current = false;
     setPhase('resume');
     setProblemIndex(0);
     setCodeByProblem(dsaQuestions.map(q => q.starterCode));
     const prompt = isBank ? buildBankInterviewerPrompt(atsData) : buildInterviewerPrompt(atsData);
-    startInterview(prompt);
+    startInterview(prompt, createSession);
   };
 
-  const handleEnd = () => {
+  // stops the call and gathers the transcript, plus any code typed in the coding round.
+  const collectTranscript = () => {
     stopInterview();
     if (!isBank) {
       dsaQuestions.forEach((q, i) => {
@@ -322,8 +396,125 @@ export default function Interviewer({ atsData, onInterviewEnd }) {
         }
       });
     }
-    onInterviewEnd(getAlexTranscript(), atsData);
+    const durationSeconds = liveSinceRef.current ? Math.round((Date.now() - liveSinceRef.current) / 1000) : 0;
+    return { transcript: toServerTranscript(getAlexTranscript()), durationSeconds };
   };
+
+  // tells the server the call never got going; it returns the credit when its rules allow.
+  const reportFailure = async (reason, dropped) => {
+    let refunded = false;
+    let confirmed = true;
+    try {
+      const data = await api(`/api/interviews/${session.interviewId}/fail`, { method: 'POST', body: { reason } });
+      refunded = Boolean(data.refunded);
+      if (data.user) setUser(data.user);
+    } catch {
+      confirmed = false;
+    }
+    setFailure({ dropped, mode: session.mode, refunded, confirmed });
+  };
+
+  // ends the call once: the end button, the last problem, the timer, gemini's goAway, or a dropped
+  // connection. anything said is scored (complete); only a call where nothing was said asks for the
+  // credit back (fail), because only fail can refund and never once there is a transcript.
+  const finish = async (reason) => {
+    if (endedRef.current) return;
+    endedRef.current = true;
+    if (!session) {
+      stopInterview();
+      return;
+    }
+    const { transcript, durationSeconds } = collectTranscript();
+    if (!transcript.length) {
+      await reportFailure(reason === 'dropped' ? 'connection_failed' : 'ended_before_any_speech', reason === 'dropped');
+      return;
+    }
+    if (reason === 'dropped') {
+      toast({ status: 'warning', title: 'The connection dropped', description: 'We ended the interview and are scoring everything said so far.', isClosable: true });
+    } else if (reason === 'timer') {
+      toast({ status: 'info', title: "Time's up", description: `Interviews last up to ${session.maxMinutes} minutes. Scoring your interview.`, isClosable: true });
+    } else if (reason === 'goaway') {
+      toast({ status: 'info', title: 'The session reached its time limit', description: 'Scoring your interview.', isClosable: true });
+    }
+    onInterviewEnd({ interviewId: session.interviewId, transcript, durationSeconds });
+  };
+
+  const handleEnd = () => finish('user');
+
+  // follow the call: note when it goes live, and treat a close we didn't ask for as the end of the call.
+  const onStatusChange = useEffectEvent((prev, next) => {
+    if (next === 'live') {
+      liveSinceRef.current = Date.now();
+      return;
+    }
+    const wasActive = prev === 'connecting' || prev === 'live';
+    if (!wasActive || (next !== 'idle' && next !== 'error')) return;
+    if (session && !endedRef.current) finish(goAway ? 'goaway' : 'dropped');
+    else if (!session && next === 'error') stopInterview(); // the interview was never created: free the audio
+  });
+
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    prevStatusRef.current = status;
+    if (prev !== status) onStatusChange(prev, status);
+  }, [status]);
+
+  // gemini ends every live connection after about 10 minutes and warns first: end like "time's up".
+  const onGoAway = useEffectEvent(() => finish('goaway'));
+
+  useEffect(() => {
+    if (goAway) onGoAway();
+  }, [goAway]);
+
+  // the countdown from the server's maxMinutes; the call ends by itself at zero.
+  const onTimeUp = useEffectEvent(() => finish('timer'));
+
+  useEffect(() => {
+    if (!isLive || !session) return undefined;
+    const endAt = Date.now() + session.maxMinutes * 60 * 1000;
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left === 0) {
+        clearInterval(timer);
+        onTimeUp();
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isLive, session]);
+
+  // ask before a reload or a closed tab ends a live interview.
+  useEffect(() => {
+    if (!isLive) return undefined;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [isLive]);
+
+  // leaving the page mid-interview stops the call and saves what was said, so the report still shows
+  // up in the history (or the credit comes back if nothing was said).
+  const onLeave = useEffectEvent(() => {
+    leftRef.current = true;
+    if (!session || endedRef.current) {
+      stopInterview();
+      return;
+    }
+    endedRef.current = true;
+    const { transcript, durationSeconds } = collectTranscript();
+    const path = `/api/interviews/${session.interviewId}`;
+    const request = transcript.length
+      ? api(`${path}/complete`, { method: 'POST', body: { transcript, durationSeconds } })
+      : api(`${path}/fail`, { method: 'POST', body: { reason: 'left_page' } });
+    request.catch(() => {});
+  });
+
+  useEffect(() => {
+    leftRef.current = false; // (re)mounted; StrictMode mounts twice in development
+    return () => onLeave();
+  }, []);
 
   const handleNextProblem = () => {
     const next = problemIndex + 1;
@@ -460,7 +651,7 @@ export default function Interviewer({ atsData, onInterviewEnd }) {
                 isLive={isLive}
                 isConnecting={isConnecting}
                 isSpeaking={isSpeaking}
-                elapsed={elapsed}
+                secondsLeft={clockSeconds}
               />
               {error && (
                 <Box bg="rgba(239,68,68,0.08)" border="1px solid" borderColor="red.900"
@@ -569,7 +760,7 @@ export default function Interviewer({ atsData, onInterviewEnd }) {
                 isLive={isLive}
                 isConnecting={isConnecting}
                 isSpeaking={isSpeaking}
-                elapsed={elapsed}
+                secondsLeft={clockSeconds}
               />
               {error && (
                 <Box bg="rgba(239,68,68,0.08)" border="1px solid" borderColor="red.900"
@@ -600,7 +791,7 @@ export default function Interviewer({ atsData, onInterviewEnd }) {
                 isLive={isLive}
                 isConnecting={isConnecting}
                 isSpeaking={isSpeaking}
-                elapsed={elapsed}
+                secondsLeft={clockSeconds}
               />
             </Box>
 
@@ -611,22 +802,52 @@ export default function Interviewer({ atsData, onInterviewEnd }) {
               </Box>
             )}
 
+            {limitReached && !user?.hasGeminiKey && (
+              <Text fontSize="xs" color="gray.500" mt={-2} mb={4}>
+                You can keep practising on your own Gemini key, free:{' '}
+                <Link as={RouterLink} to="/app/settings" textDecoration="underline">add it in Settings</Link>.
+              </Text>
+            )}
+
+            {failure && (
+              <Box bg="rgba(239,68,68,0.06)" border="1px solid" borderColor="red.200"
+                borderRadius="xl" px={4} py={3} mb={4} role="alert">
+                <Text fontSize="sm" fontWeight="600" color="red.500" mb={1}>
+                  {failure.dropped ? "We couldn't connect you to Karma." : 'Nothing was recorded, so there is nothing to evaluate.'}
+                </Text>
+                <Text fontSize="sm" color="gray.600">
+                  {creditMessage(failure)}{' '}
+                  {failure.mode === 'credit' && failure.confirmed && !failure.refunded && (
+                    <Link as={RouterLink} to="/contact" textDecoration="underline">Contact us</Link>
+                  )}
+                </Text>
+              </Box>
+            )}
+
             {!isLive && !isConnecting ? (
-              <Button
-                onClick={handleStart}
-                w="full"
-                bg="amber.400"
-                color="gray.900"
-                fontWeight="600"
-                fontSize="sm"
-                size="lg"
-                borderRadius="xl"
-                _hover={{ bg: 'amber.300', transform: 'translateY(-1px)', boxShadow: '0 8px 24px rgba(251,191,36,0.25)' }}
-                _active={{ transform: 'translateY(0)' }}
-                transition="all 0.2s"
-              >
-                Start Interview
-              </Button>
+              <>
+                <Button
+                  onClick={handleStart}
+                  w="full"
+                  bg="amber.400"
+                  color="gray.900"
+                  fontWeight="600"
+                  fontSize="sm"
+                  size="lg"
+                  borderRadius="xl"
+                  _hover={{ bg: 'amber.300', transform: 'translateY(-1px)', boxShadow: '0 8px 24px rgba(251,191,36,0.25)' }}
+                  _active={{ transform: 'translateY(0)' }}
+                  transition="all 0.2s"
+                >
+                  {failure ? 'Try Again' : 'Start Interview'}
+                </Button>
+                <Text fontSize="xs" color="gray.500" textAlign="center" mt={3}>
+                  {mode === 'byok'
+                    ? 'Runs on your own Gemini key, so no credit is used.'
+                    : 'Starting uses 1 interview credit.'}{' '}
+                  Allow the microphone when asked, and use headphones if you can. The interview ends by itself when the time is up.
+                </Text>
+              </>
             ) : isConnecting ? (
               <Button w="full" bg="gray.800" color="gray.500" size="lg" borderRadius="xl" isDisabled>
                 <Spinner size="xs" mr={2} /> Connecting…
