@@ -32,7 +32,7 @@ the frontend: `import.meta.env.VITE_BE_URL`. All bodies are JSON unless marked m
 | POST | `/api/auth/login` | `{ email, password }` | `{ success: true, user, token }` (same 401 message for an unknown email or a wrong password) |
 | POST | `/api/auth/logout` | | `204` (revokes this session) |
 | GET | `/api/auth/me` | | `{ success: true, user }` |
-| POST | `/api/auth/verify-email` | `{ token }` | `{ success: true, user }`; the first verification grants `FREE_CREDITS_ON_VERIFY` (default 1) credit |
+| POST | `/api/auth/verify-email` | `{ token }` | `{ success: true, user }`; the first verification grants `FREE_CREDITS_ON_VERIFY` (default 1) credit, once per inbox (lowercased, `+tag` dropped, Gmail dots ignored; only a hash is kept, and it outlives the account) |
 | POST | `/api/auth/resend-verification` | | `204` |
 | POST | `/api/auth/forgot-password` | `{ email }` | always `204` (never reveals whether the account exists) |
 | POST | `/api/auth/reset-password` | `{ token, password }` | `204`, and every session of that user is revoked |

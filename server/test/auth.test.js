@@ -8,6 +8,7 @@ import { outbox, sendEmail, verifyEmail } from "../lib/email.js";
 import { setRateLimitsInTests } from "../lib/rateLimits.js";
 import { resetDb } from "./db-helpers.js";
 import { createUser } from "./auth-helpers.js";
+import { freeCreditKey } from "../routes/auth.js";
 
 // Emails land in `outbox`, never at Resend, even if RESEND_API_KEY happens to be set in the shell.
 config.email.resendApiKey = undefined;
@@ -181,6 +182,35 @@ describe("verify-email", () => {
     const { rows } = await query("SELECT delta, reason, ref, balance_after FROM credit_ledger WHERE user_id = $1", [id]);
     expect(rows).toEqual([{ delta: 1, reason: "free_credit", ref: `free:${id}`, balance_after: 1 }]);
     expect((await query("SELECT free_credit_granted FROM users WHERE id = $1", [id])).rows[0].free_credit_granted).toBe(true);
+  });
+
+  it("grants the free credit once per inbox: +tags, Gmail dots and a re-created account get nothing more", async () => {
+    const signUpAndVerify = async (address) => {
+      const res = await post("/api/auth/signup", { email: address, password: "correct-horse-1" });
+      expect(res.status).toBe(201);
+      const verified = await verify(linkToken(outbox.at(-1), "verify-email"));
+      expect(verified.body.user.emailVerified).toBe(true);
+      return verified.body.user;
+    };
+    const first = await signUpAndVerify("Asha.Rao+jobs@gmail.com");
+    expect(first.credits).toBe(1);
+    expect((await signUpAndVerify("asharao@googlemail.com")).credits).toBe(0);
+    await query("DELETE FROM users WHERE id = $1", [first.id]);
+    expect((await signUpAndVerify("asha.rao+jobs@gmail.com")).credits).toBe(0);
+    // Dots matter outside Gmail, and other addresses are untouched.
+    expect((await signUpAndVerify("asha.rao@example.com")).credits).toBe(1);
+    expect((await signUpAndVerify("asharao@example.com")).credits).toBe(1);
+    // Only hashes are kept.
+    const { rows } = await query("SELECT email_hash FROM free_credit_claims ORDER BY email_hash");
+    expect(rows).toHaveLength(3);
+    expect(rows.every((r) => /^[0-9a-f]{64}$/.test(r.email_hash))).toBe(true);
+  });
+
+  it("normalizes addresses for the free-credit key", () => {
+    expect(freeCreditKey("A.B+x@Gmail.com")).toBe(freeCreditKey("ab@gmail.com"));
+    expect(freeCreditKey("ab@googlemail.com")).toBe(freeCreditKey("ab@gmail.com"));
+    expect(freeCreditKey("a.b+x@outlook.com")).toBe(freeCreditKey("a.b@outlook.com"));
+    expect(freeCreditKey("a.b@outlook.com")).not.toBe(freeCreditKey("ab@outlook.com"));
   });
 
   it("grants one credit when two links are used at the same moment", async () => {

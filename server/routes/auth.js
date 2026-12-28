@@ -1,4 +1,5 @@
 // Accounts: signup, login, logout, the current user, email verification and password reset (docs/product/API.md).
+import { createHash } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { config } from "../config.js";
@@ -79,16 +80,32 @@ async function useEmailToken(client, token, purpose) {
   return rows[0].user_id;
 }
 
-// The email address works: mark it verified and grant the free credit, once per account. The UPDATE locks the user's
-// row, so two links used at the same moment can't both grant it (and the ledger's unique ref is a second guard).
+// The key that allows one free credit per inbox (free_credit_claims): "A.Rao+promo@Gmail.com" and
+// "arao@googlemail.com" are the same inbox, so they get the same key. Only its hash is stored.
+export function freeCreditKey(address) {
+  const at = address.lastIndexOf("@");
+  let local = address.slice(0, at).trim().toLowerCase().split("+")[0];
+  let domain = address.slice(at + 1).trim().toLowerCase();
+  if (domain === "googlemail.com") domain = "gmail.com";
+  if (domain === "gmail.com") local = local.replaceAll(".", "");
+  return createHash("sha256").update(`${local}@${domain}`).digest("hex");
+}
+
+// The email address works: mark it verified and grant the free credit, once per account and once per inbox (so
+// deleting the account and signing up again, or a +tag, gets nothing). The UPDATE locks the user's row, so two links
+// used at the same moment can't both grant it (and the ledger's unique ref is a second guard).
 async function confirmEmail(client, userId) {
   const { rows } = await client.query(
     `UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()), updated_at = now()
-      WHERE id = $1 RETURNING free_credit_granted`,
+      WHERE id = $1 RETURNING free_credit_granted, email`,
     [userId],
   );
   if (config.freeCreditsOnVerify > 0 && !rows[0].free_credit_granted) {
-    await changeCredits(client, userId, config.freeCreditsOnVerify, "free_credit", `free:${userId}`);
+    const claim = await client.query(
+      "INSERT INTO free_credit_claims (email_hash) VALUES ($1) ON CONFLICT DO NOTHING",
+      [freeCreditKey(rows[0].email)],
+    );
+    if (claim.rowCount) await changeCredits(client, userId, config.freeCreditsOnVerify, "free_credit", `free:${userId}`);
     await client.query("UPDATE users SET free_credit_granted = true WHERE id = $1", [userId]);
   }
 }

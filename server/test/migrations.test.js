@@ -6,7 +6,7 @@ describe("database migrations", () => {
   it("created every table", async () => {
     const { rows } = await query("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename");
     expect(rows.map((r) => r.tablename)).toEqual([
-      "credit_ledger", "email_tokens", "interviews", "payments", "resume_analyses", "schema_migrations",
+      "credit_ledger", "email_tokens", "free_credit_claims", "interviews", "payments", "resume_analyses", "schema_migrations",
       "sessions", "user_api_keys", "users",
     ]);
   });
@@ -14,7 +14,7 @@ describe("database migrations", () => {
   it("running them again changes nothing", async () => {
     await migrate({ log: () => {} });
     const { rows } = await query("SELECT version FROM schema_migrations");
-    expect(rows.map((r) => r.version)).toEqual(["001_init"]);
+    expect(rows.map((r) => r.version).sort()).toEqual(["001_init", "002_free_credit_claims"]);
   });
 
   it("refuses to start when an applied migration was edited", async () => {
