@@ -37,4 +37,4 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
 - 01:08 started. 01:09 a message "what are you doing rn?" arrived; not answered (owner's rule: no replies before 07:00).
 - 01:21 foundation committed; agents A (server auth), B (server billing/interviews/BYOK/resume), C (frontend), R (autoplan review) started.
 - 01:41 accounts done and committed (52 server tests). Login limits count only failures (shared college/mobile IPs).
-- 02:02 payments, BYOK, interviews and resume done and committed (143 server tests). Fixed: a refund loophole (talk 5 min, call /fail, get the credit back), the JSON body limit below the max transcript, unlimited key checks.
+- 01:45 payments, BYOK, interviews and resume done and committed (143 server tests). Fixed: a refund loophole (talk 5 min, call /fail, get the credit back), the JSON body limit below the max transcript, unlimited key checks.
