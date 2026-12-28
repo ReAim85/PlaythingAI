@@ -102,3 +102,202 @@ Postgres.
 4. Integration: full server test suite, frontend tests and build (memory-capped), docs, deploy guide.
 5. Commit on the `product` branch (never `main`: Vercel deploys main, and the Master demo PRs are based on it), push,
    morning report.
+
+## Review changes
+From the /autoplan review on 29 Dec 2026 (findings and reasons: `docs/product/REVIEW.md`). Ordered by importance. **MUST** =
+before launch, **LATER** = after launch. Each item is sized for under an hour.
+
+### MUST
+1. **[server] Gemini Live cost guards.** Live bills every turn for the whole conversation so far, so a 10-minute
+   interview costs about Rs 25-35 and a 20-minute one over Rs 100; audio-only sessions also stop at 15 minutes without
+   context compression.
+   - `config.js`: `INTERVIEW_MAX_MINUTES` default 10; refuse to boot outside 3-14.
+   - `lib/gemini.js` `createLiveToken`: `expireTime` = now + maxMinutes + 2 minutes (not + 5).
+   - New env `DAILY_CREDIT_INTERVIEWS` (default 100; 0 turns credit interviews off). In `POST /api/interviews`, inside
+     the start transaction and only for `mode: "credit"`, count `interviews` with `mode = 'credit' AND started_at >
+     now() - interval '24 hours'`. At or over the limit, return 503 `capacity_reached` ("Today's interview slots are
+     full. Try again tomorrow, or use your own Gemini key.") and spend nothing. Add
+     `CREATE INDEX interviews_started_at_idx ON interviews (started_at)`.
+   - Tests: limit reached gives 503 with an unchanged balance; byok still works; the token expires at cap + 2; boot
+     refuses `INTERVIEW_MAX_MINUTES=20`.
+2. **[frontend] Add `no-name/vercel.json`.** It doesn't exist yet, although DEPLOY.md says it does.
+   - SPA rewrite `{ "source": "/(.*)", "destination": "/index.html" }`, so `/verify-email?token=...` and
+     `/reset-password?token=...` from emails stop returning 404.
+   - Headers on `/(.*)`:
+     - `Content-Security-Policy: default-src 'self'; script-src 'self' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.up.railway.app https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com https://*.razorpay.com; frame-src https://*.razorpay.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`
+     - `X-Content-Type-Options: nosniff`
+     - `Referrer-Policy: strict-origin-when-cross-origin`
+     - `Permissions-Policy: microphone=(self), camera=()`
+   - Done when: on the Vercel preview, a test payment and a full interview produce no CSP errors, and an emailed link
+     opens the right page.
+3. **[ops] Measure the real interview cost before taking money.**
+   - Create a new Google Cloud project for production, with billing on and budget alerts at 50/90/100% of Rs 3,000 a
+     month. Create a fresh `GEMINI_API_KEY` there; never reuse a key that was ever in this repo's history.
+   - On staging, run 3 credit interviews to the full cap and 2 short ones. The next day, read the Gemini cost per SKU
+     in Cloud Billing reports.
+   - Switch Razorpay to live keys only if one interview costs at most Rs 8 (Rs 10 minus fees, free trials and
+     parsing). Otherwise lower `INTERVIEW_MAX_MINUTES` (fallback 5) or raise prices in `server/config/pricing.js`.
+   - Write the numbers under "Unit economics" above, then set `DAILY_CREDIT_INTERVIEWS` to the daily Gemini budget
+     divided by the cost per interview.
+4. **[server] Limit dropped-call refunds to one per user per 7 days.**
+   - `routes/interviews.js`: replace `MAX_FAIL_REFUNDS_PER_DAY = 3` (last 24 hours) with 1 refund in the last 7 days.
+     Keep the 90-second window and the automatic refund when minting the token fails.
+   - When no refund is given, the frontend says: "Refunds for dropped calls are limited to one a week. Write to support
+     if something went wrong."
+   - Update the "refunds at most 3 failed interviews per day" test.
+   - Why: the server can't see the Live session, so today one bought credit can be refunded and reused for 3 free
+     sessions a day, each lasting until the token expires.
+5. **[server] One free credit per real email, even after the account is deleted.**
+   - New table, with no foreign key so it survives account deletion:
+     `free_credit_claims (email_hash TEXT PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`. Put it in
+     `001_init.sql` while 001 has only run on throwaway test databases; after the first staging deploy it must be
+     `002_free_credit_claims.sql`.
+   - `email_hash` = HMAC-SHA256 with `ENCRYPTION_KEY` of the normalized email: lower-case, drop `+anything` from the
+     local part, and for gmail.com/googlemail.com also drop dots and use gmail.com.
+   - In `confirmEmail` (`routes/auth.js`): `INSERT ... ON CONFLICT DO NOTHING RETURNING`. Grant
+     `FREE_CREDITS_ON_VERIFY` only when a row was inserted; verification itself always succeeds.
+   - Tests: delete the account and sign up again with the same email: verified, 0 credits. `a.b+x@gmail.com` after
+     `ab@gmail.com`: 0 credits.
+   - Add one line to the privacy page: a one-way hash of the email is kept after deletion, only to stop repeat free
+     trials.
+6. **[frontend] Check the mic before spending, and use what the start call returns.**
+   - Add a "Get ready" step before `POST /api/interviews`: call `getUserMedia({ audio: true })` and show a level meter.
+     If the mic is denied, explain how to allow it and make no API call.
+   - On that step, show "Uses 1 of your N credits" (or "Free with your Gemini key", preselected when a key is saved),
+     "Up to {maxMinutes} minutes", and a tip to use headphones.
+   - `hooks/useGeminiLive.js`: remove the call to the deleted `/api/session/gemini-token` and the hard-coded model.
+     Connect with `token` and `model` from the start response and reuse the mic stream already granted.
+   - Switch to the coding/quant round at about 40% of `maxMinutes` instead of a fixed 180 s, so a 5-minute trial
+     still works.
+7. **[frontend] Never lose a finished interview.**
+   - Save the transcript to localStorage (`playthingai.interview.<id>`) after every committed turn; clear it once
+     `/complete` succeeds.
+   - If the session closes or errors after going live (a drop, GoAway, token expiry), stop the mic and immediately
+     `POST /complete` if the transcript has at least 2 candidate entries; otherwise `POST /fail`. Never show "Start"
+     over a transcript that hasn't been saved.
+   - Count down from `maxMinutes`. At 2 minutes left, show a banner and send a hidden wrap-up directive; at 0, stop
+     and complete.
+   - On the dashboard, offer "Finish your interview report" for any saved transcript whose interview has no report.
+     If `/complete` gets a 401, keep the transcript and resubmit it after login.
+   - Make mute stop sending mic frames (today it only flips a state), or remove the button.
+8. **[ops] Email and payment prerequisites.**
+   - Resend: verify a sending domain you own and set `EMAIL_FROM` on it. Without it nobody can verify an email, so
+     nobody can analyze a resume or start an interview. Watch the logs for `[email] ... not sent`, and upgrade the
+     plan before daily sends reach the free plan's daily limit.
+   - Razorpay: set payment capture to automatic. Add the webhook for `payment.captured` and `order.paid`, with
+     webhook-failure emails turned on.
+   - Replace every `[Your ...]` placeholder in `no-name/src/lib/business.js`, and keep prices visible on the public
+     pricing page.
+9. **[ops] Production must not deploy from `main`.**
+   - Set Vercel's production branch and the Railway production service's branch to `product` (or a new `prod`).
+     `main` keeps the Master demo PRs, which contain bugs planted on purpose.
+   - Deploy the API and the website together, and roll back both together: the old website calls endpoints the new
+     API removed. Note this in DEPLOY.md.
+10. **[frontend] Start errors and pending reports lead somewhere.**
+    - `POST /api/interviews` errors:
+      - 402: go to Billing with a link back to Get ready.
+      - 403 `email_not_verified`: the inbox screen.
+      - 409 `interview_in_progress`: load `GET /api/interviews`, find the `started` one, and offer "Finish it"
+        (submit the saved transcript) or "End it" (`/fail`).
+      - 503 `capacity_reached`: "Slots are full today. Use your own Gemini key or try tomorrow."
+    - Report: show "Saving your interview...", then "Writing your report (about 20 s)...". On 502, show "Your
+      interview is saved. We couldn't score it yet." with Retry, which calls `/complete` again.
+    - History shows "Report pending" for completed interviews without a score, and labels failed and abandoned ones.
+11. **[frontend] Payment states.**
+    - Checkout dismissed: nothing changes. Razorpay failure: show its message and Try again.
+    - After Razorpay reports success, if `/verify` fails or the tab reloaded (a UPI app switch), show "Payment received.
+      Your credits will appear in a minute." Poll `/api/auth/me` every 5 s for up to 60 s; the webhook credits it.
+      Never say "failed" after a success.
+    - `enabled: false`: show the packs greyed out with "Payments open soon".
+12. **[frontend] Verify-email journey.**
+    - After signup, show "Check your inbox": the address, an "Open Gmail" link, a spam-folder hint, Resend with a 60 s
+      cooldown, and the support email. Re-check `/api/auth/me` when the tab regains focus.
+    - `/verify-email`: on success, "Your free interview is ready" with Start, or "Log in to start" when that device has
+      no session. An expired link offers Resend.
+    - Remove the token from the address bar with `history.replaceState` once it has been read.
+13. **[frontend] Make the colours render, and use one interviewer name.**
+    - Chakra v2 has no `amber` palette and no `gray.950`, so 65 usages render as invalid colours. In `main.jsx`, pass
+      this theme to `ChakraProvider` and check the interview and report screens on the preview:
+      `extendTheme({ colors: { amber: { 50: '#fffbeb', 100: '#fef3c7', 200: '#fde68a', 300: '#fcd34d', 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706', 700: '#b45309', 800: '#92400e', 900: '#78350f' }, gray: { 950: '#030712' } } })`
+    - Call the interviewer "Karma" everywhere, as the UI already does. Change `Interviewer (Alex)` in the evaluation
+      prompt in `server/routes/interviews.js` (one line) and in the docs.
+14. **[server] Shorter free trial.**
+    - In `POST /api/interviews` (credit mode), when the user has no `payments` row with status `paid`, use
+      `FREE_TRIAL_MAX_MINUTES` (new env, default 5) instead of `INTERVIEW_MAX_MINUTES`, for both the token expiry and
+      the `maxMinutes` returned. Test both cases.
+    - Why: most interviews at launch will be free trials, and 5 minutes costs about a third of 10.
+15. **[ops] Alerts, since nobody is watching.**
+    - A free uptime monitor (UptimeRobot or Better Stack) on `GET /health` every 5 minutes, alerting the owner's
+      phone/email.
+    - Railway notifications for crashes and failed deploys.
+    - The budget alerts from item 3 and the Razorpay webhook-failure emails from item 8.
+16. **[frontend] Phone layout for the live interview.**
+    - At 360 px: one column, with a call bar fixed to the bottom holding the countdown, mute and end (tap targets at
+      least 44 px). The code or quant panel scrolls above it.
+    - On narrow screens, before spending, show "The coding round works best with a keyboard".
+17. **[frontend] Adults only.**
+    - Signup gets a required checkbox: "I'm 18 or older and agree to the Terms and Privacy Policy". The Terms page
+      says the service is for people 18 and over.
+    - Why: India's DPDP Act needs parental consent for anyone under 18, and Gemini's API terms don't allow apps aimed
+      at under-18s.
+18. **[docs] DEPLOY.md.**
+    - Add a "Daily numbers" SQL block for the last 24 h: signups, verified, resume analyses, interviews by mode and
+      status, refunds, paid payments and revenue. Add a weekly query for `payments` still `created` after an hour, to
+      compare with the Razorpay dashboard.
+    - Fix the claim that vercel.json exists (until item 2 lands). Add `DAILY_CREDIT_INTERVIEWS` and
+      `FREE_TRIAL_MAX_MINUTES` to the env list. Add the production-branch and deploy-together rules (item 9).
+    - Add to the staging checklist:
+      - Mic denied: no credit is spent.
+      - Refresh mid-interview: "Finish your interview report" is offered.
+      - An interview runs to the cap and the report appears.
+      - Pay, then close the tab before `/verify`: the credits arrive through the webhook.
+      - Sign up again with a deleted account's email: no free credit.
+      - Android Chrome on 4G works.
+      - No CSP errors.
+19. **[docs] Make API.md and this plan match the code and these decisions.**
+    - API.md:
+      - Rate limits as built: signup 20/hour per IP; login 30 failed tries per 15 min per IP and 10 per 15 min per
+        email; forgot-password 10/hour per IP and 3/hour per email.
+      - `/fail` refunds: within 90 s, at most 1 per 7 days.
+      - The new 503 `capacity_reached`.
+      - One free credit per normalized email.
+      - `maxMinutes` can be the free-trial length.
+    - This file:
+      - Replace "20-minute cap" with the measured cap.
+      - Replace "Automatic refund within 5 minutes if no transcript was saved" with "refund through `/fail` within
+        90 s, at most once a week; stale interviews become `abandoned` without a refund". No refund sweeper exists, and
+        none should be added.
+      - Replace "bank PO/clerk" with "bank PO": clerk recruitment has no interview round.
+20. **[frontend] Landing copy for the launch market.**
+    - The first screen says what it is and what it costs ("Practice your interview out loud with an AI interviewer.
+      First interview free, then Rs 10."), who it's for (freshers, campus placements, Bank PO), and has one Start
+      button.
+    - Drop the "3 AI agents"/Cerebras jargon, and change "10 MB" to 5 MB.
+
+### LATER
+21. **[frontend] Reconnect dropped Live sessions.** Keep the latest `sessionResumptionUpdate` handle and reconnect with
+    the same token before `expireTime` (resuming doesn't use up the one-use token).
+22. **[frontend] Send cost data.** Sum the `usageMetadata` token counts from Live messages and send them as `usage`
+    with `/complete`.
+23. **[server] Log the cost data.** Accept an optional `usage` object of small non-negative integers on `/complete`
+    and log one line per interview (`[interviews] usage id=... mode=... minutes=... tokens=...`).
+24. **[server] Double-check payments in `/verify`.** Fetch the order from Razorpay and credit only when its status is
+    `paid` (protects against manual capture being switched on later).
+25. **[server] Rate-limit orders.** Limit `POST /api/billing/orders` to 20 an hour per user.
+26. **[server] Score each interview only once.** Claim scoring before calling Cerebras (an `evaluation_started_at`
+    column; a concurrent `/complete` gets 409 "being scored"), so a double submit doesn't pay twice.
+27. **[server] Tie saved Gemini keys to their owner.** Use the user id as AES-GCM additional data and add a
+    `key_version` column. This is cheapest before any key is saved.
+28. **[server] Easier debugging.** Put the user id in the generic error log line. Set
+    `idle_in_transaction_session_timeout` (15 s) and `statement_timeout` (10 s) on the pool.
+29. **[server] Cap stored model output.** Before saving resume analyses, check array and string lengths with zod.
+30. **[frontend] Report extras.** "Practice this role again" (same `analysisId`, cost shown), PDF export (`jspdf` is
+    already installed), and a score trend per role.
+31. **[frontend] Accessibility pass.** `aria-live` for the timer warning and the connection state, reduced motion for
+    the speaking animation, a contrast check of amber on dark and of the gray report text, and focus order.
+32. **[docs] Docs housekeeping.**
+    - Refresh the README: it still describes `client/`, a client-side Gemini key and 10 MB disk uploads.
+    - Add a retention period for transcripts to the privacy policy.
+    - Add runbooks for Razorpay refunds and disputes and for a disabled webhook.
+33. **[ops] Delete old resumes.** Remove the files in local `server/uploads/` (personal data; the server no longer
+    writes there).
