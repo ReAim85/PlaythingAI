@@ -1,6 +1,7 @@
 # Morning report: PlaythingAI as a product (Dec 29, 2026)
 
 ## In one minute
+- Draft PR: https://github.com/ReAim85/PlaythingAI/pull/7
 - Everything is on the branch **`product`** (from `main` at 535df54). Nothing was pushed to `main`, the Master demo PRs
   (#1-#6) are untouched, and nothing in Zoffer was touched.
 - What a user gets: sign up, verify the email, **1 free interview**; then **credit packs through Razorpay** (Rs 10 for

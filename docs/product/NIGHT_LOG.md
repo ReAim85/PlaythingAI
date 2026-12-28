@@ -54,6 +54,7 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
   the interview on `goAway` or an unexpected close, and to show the new 503 `daily_limit_reached` message.
 - 02:32 and 02:59 the failsafe restarted Claude, but the 5-hour usage limit was hit (reset 03:10), so nothing ran until 03:27.
 - 03:27 restarted. Frontend checked (40 tests, lint, build) and committed; `useGeminiLive1.js` restored (unused, but not ours to delete).
-- 03:28-03:40 review items applied (server, interview page, payments, sign-up, landing page, docs). Also fixed on the way: an interview cut
+- 03:28-03:35 review items applied (server, interview page, payments, sign-up, landing page, docs). Also fixed on the way: an interview cut
   off by a reload could not be scored later; request logs showed half the path; 300 requests/15 min was too few for a
   college on one IP (now 1000).
+- 03:36 pushed `product` and opened draft PR #7.
