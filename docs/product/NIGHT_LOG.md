@@ -12,7 +12,7 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
 | 4 | Server foundation: config.js, db/index.js, db/migrate.js (checksums), 001_init.sql, lib/errors.js, app.js wiring, server.js, test harness (throwaway Postgres), shared lib/{tokens,passwords,users,credits,rateLimits}.js, middleware/auth.js (commits 5e6ab4b..83dcdde) | done |
 | 5 | Plan review with /autoplan | in progress |
 | 6 | Server: auth, account, sessions, email, security (agent A) + rate-limit fixes for shared IPs + cleanup job: 52 tests (dc310d2) | done |
-| 7 | Server: billing (Razorpay), credits, BYOK, interviews, resume hardening (agent B) | in progress |
+| 7 | Server: billing (Razorpay), credits, BYOK, interviews, resume hardening (agent B) + refund loophole closed (90 s window, max 3/day), 2 MB body limit, key-check limit: 143 server tests | done |
 | 8 | Frontend: router, auth pages, dashboard, pricing/checkout, settings, history, legal pages (agent C) | in progress |
 | 9 | Integration: full test suites, frontend build, fix what breaks | todo |
 | 10 | Docs: README, deploy guide (DEPLOY.md written 01:30), env reference, MORNING_REPORT.md | in progress |
@@ -36,4 +36,5 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
 ## Timeline
 - 01:08 started. 01:09 a message "what are you doing rn?" arrived; not answered (owner's rule: no replies before 07:00).
 - 01:21 foundation committed; agents A (server auth), B (server billing/interviews/BYOK/resume), C (frontend), R (autoplan review) started.
-- 01:49 accounts done and committed (52 server tests). Login limits count only failures (shared college/mobile IPs).
+- 01:41 accounts done and committed (52 server tests). Login limits count only failures (shared college/mobile IPs).
+- 02:02 payments, BYOK, interviews and resume done and committed (143 server tests). Fixed: a refund loophole (talk 5 min, call /fail, get the credit back), the JSON body limit below the max transcript, unlimited key checks.
