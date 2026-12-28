@@ -9,13 +9,13 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
 | 1 | Read the code; list the problems (PLAN.md) | done |
 | 2 | Failsafe watchdog + memory-capped command wrapper | done |
 | 3 | Server deps: pg, helmet, express-rate-limit, zod; vitest + supertest as dev deps; `npm audit fix` (9 -> 0); axios removed | done |
-| 4 | Server foundation: config.js, db/index.js, db/migrate.js (checksums), 001_init.sql, lib/errors.js, app.js wiring, server.js, test harness (throwaway Postgres) | done |
+| 4 | Server foundation: config.js, db/index.js, db/migrate.js (checksums), 001_init.sql, lib/errors.js, app.js wiring, server.js, test harness (throwaway Postgres), shared lib/{tokens,passwords,users,credits,rateLimits}.js, middleware/auth.js (commits 5e6ab4b..83dcdde) | done |
 | 5 | Plan review with /autoplan | in progress |
 | 6 | Server: auth, account, sessions, email, security (agent A) | in progress |
 | 7 | Server: billing (Razorpay), credits, BYOK, interviews, resume hardening (agent B) | in progress |
 | 8 | Frontend: router, auth pages, dashboard, pricing/checkout, settings, history, legal pages (agent C) | in progress |
 | 9 | Integration: full test suites, frontend build, fix what breaks | todo |
-| 10 | Docs: README, deploy guide, env reference, MORNING_REPORT.md | todo |
+| 10 | Docs: README, deploy guide (DEPLOY.md written 01:30), env reference, MORNING_REPORT.md | in progress |
 | 11 | Commit + push `product`, open a draft PR | todo |
 
 ## Decisions
@@ -32,3 +32,7 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
 - Resend (or skip verification emails for now): API key + verified sender domain.
 - Generate `ENCRYPTION_KEY` once (`openssl rand -base64 32`) and back it up.
 - Check Gemini Live pricing against Rs 10 per 20-minute interview.
+
+## Timeline
+- 01:08 started. 01:09 a message "what are you doing rn?" arrived; not answered (owner's rule: no replies before 07:00).
+- 01:21 foundation committed; agents A (server auth), B (server billing/interviews/BYOK/resume), C (frontend), R (autoplan review) started.
