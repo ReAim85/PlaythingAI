@@ -74,6 +74,11 @@ printed in the server log instead.)
       system prompt is sent by the browser. If Alex ignores the resume, check `lockAdditionalFields` in
       `server/lib/gemini.js`.
 - [ ] From another website's console, `fetch("<api>/api/auth/me")`: the browser blocks it (CORS).
+- [ ] **Measure what one interview costs you.** Gemini Live bills every turn for the whole conversation so far (Google's
+      Live API best-practices page), so a 20-minute interview costs much more than 20 x the per-minute rate. Run three
+      credit interviews (about 5, 10 and 20 minutes) on a fresh key, read the cost in Google AI Studio / Cloud billing
+      the next day, and set prices (`server/config/pricing.js`), `INTERVIEW_MAX_MINUTES` and
+      `CREDIT_INTERVIEWS_PER_DAY` from it before taking real payments.
 
 ## 7. Running it day to day
 - **Logs:** Railway logs. Every request is one line, `[http] METHOD /path STATUS 123ms` (no bodies, headers or query
