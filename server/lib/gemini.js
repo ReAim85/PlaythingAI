@@ -5,14 +5,14 @@ import { config } from "../config.js";
 
 // Mints a Gemini Live ephemeral token for one interview. The browser connects with it directly
 // (new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: "v1alpha" } })), so the real key never leaves the server.
-// One use, a new session must start within 60 s, and messages stop being accepted maxMinutes + 5 minutes from now.
+// One use, a new session must start within 60 s, and messages stop being accepted maxMinutes + 2 minutes from now.
 // liveConnectConstraints locks the model; lockAdditionalFields: [] locks only the fields set there (the model), so the
 // browser still sends its own system instruction, voice and transcription settings. (Without it, Gemini would lock
 // every Live setting to its default and ignore the browser's.)
 export async function createLiveToken({ apiKey, model, maxMinutes }) {
   const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1alpha", timeout: 20_000 } });
   const now = Date.now();
-  const expiresAt = new Date(now + (maxMinutes + 5) * 60_000).toISOString();
+  const expiresAt = new Date(now + (maxMinutes + 2) * 60_000).toISOString();
   const token = await ai.authTokens.create({
     config: {
       uses: 1,

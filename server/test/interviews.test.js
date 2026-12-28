@@ -96,14 +96,14 @@ describe("POST /api/interviews", () => {
       token: TOKEN.token,
       model: config.gemini.liveModel,
       expiresAt: TOKEN.expiresAt,
-      maxMinutes: config.interviewMaxMinutes,
+      maxMinutes: config.freeTrialMaxMinutes,
       mode: "credit",
       user: expect.objectContaining({ id: s.user.id, credits: 0 }),
     });
     expect(createLiveToken).toHaveBeenCalledWith({
       apiKey: "test-gemini-key",
       model: config.gemini.liveModel,
-      maxMinutes: config.interviewMaxMinutes,
+      maxMinutes: config.freeTrialMaxMinutes,
     });
     const row = await interviewRow(res.body.interviewId);
     expect(row).toMatchObject({ user_id: s.user.id, analysis_id: s.analysisId, mode: "credit", status: "started", job_title: "Software Engineer" });
@@ -231,6 +231,42 @@ describe("POST /api/interviews", () => {
     }
   });
 
+  it("counts interviews refunded through /fail in the daily limit (the call may still be running)", async () => {
+    const before = config.creditInterviewsPerDay;
+    config.creditInterviewsPerDay = 1;
+    try {
+      const s = await setup({ credits: 1 });
+      const { interviewId } = (await start(s)).body;
+      expect((await fail(s, interviewId)).body.refunded).toBe(true);
+      expect((await start(s)).body.code).toBe("daily_limit_reached");
+    } finally {
+      config.creditInterviewsPerDay = before;
+    }
+  });
+
+  it("gives credit interviews the full length once the user has paid, and own-key ones always", async () => {
+    const s = await setup({ credits: 2 });
+    await saveGeminiKey(s.user.id);
+    const free = await start(s);
+    expect(free.body.maxMinutes).toBe(5);
+    expect(free.body.user.interviewMinutes).toEqual({ credit: 5, byok: 10 });
+    await complete(s, free.body.interviewId);
+
+    const own = await start(s, "byok");
+    expect(own.body.maxMinutes).toBe(10);
+    await complete(s, own.body.interviewId);
+
+    await query(
+      `INSERT INTO payments (user_id, order_id, pack_id, credits, amount_paise, status, paid_at)
+       VALUES ($1, 'order_paid', 'single', 1, 1000, 'paid', now())`,
+      [s.user.id],
+    );
+    const paid = await start(s);
+    expect(paid.body.maxMinutes).toBe(10);
+    expect(paid.body.user.interviewMinutes.credit).toBe(10);
+    expect(createLiveToken).toHaveBeenLastCalledWith(expect.objectContaining({ maxMinutes: 10 }));
+  });
+
   it("allows 15 starts a day per user", async () => {
     setRateLimitsInTests(true);
     const s = await setup();
@@ -275,7 +311,7 @@ describe("POST /api/interviews/:id/complete", () => {
     expect(prompt).toContain('for the position of "Software Engineer"');
     expect(prompt).toContain("CANDIDATE: Asha Rao");
     expect(prompt).toContain("RESUME ATS SCORE (pre-interview): 71/100");
-    expect(prompt).toContain("Interviewer (Alex): Tell me about a React app you built.");
+    expect(prompt).toContain("Interviewer (Karma): Tell me about a React app you built.");
     expect(prompt).toContain("Candidate: I built a dashboard used by 200 people a day.");
   });
 
@@ -361,6 +397,15 @@ describe("POST /api/interviews/:id/complete", () => {
     expect(maxed.status).toBe(200);
   });
 
+  it("still scores an abandoned interview (a reload mid-call, submitted later)", async () => {
+    const s = await setup();
+    const { interviewId } = (await start(s)).body;
+    await query("UPDATE interviews SET status = 'abandoned', ended_at = now() WHERE id = $1", [interviewId]);
+    const res = await complete(s, interviewId);
+    expect(res.status).toBe(200);
+    expect(res.body.interview).toMatchObject({ status: "completed", overallScore: 7.2 });
+  });
+
   it("can't complete an interview that failed", async () => {
     const s = await setup();
     const { interviewId } = (await start(s)).body;
@@ -411,15 +456,21 @@ describe("POST /api/interviews/:id/fail", () => {
     expect(await interviewRow(interviewId)).toMatchObject({ status: "failed", credit_refunded: false });
   });
 
-  it("refunds at most 3 failed interviews per day", async () => {
-    const s = await setup({ credits: 1 });
-    const refunds = [];
-    for (let i = 0; i < 4; i += 1) {
-      const { interviewId } = (await start(s)).body;
-      refunds.push((await fail(s, interviewId)).body.refunded);
-    }
-    expect(refunds).toEqual([true, true, true, false]);
-    expect(await balance(s.user.id)).toBe(0);
+  it("refunds one failed call a week, not counting our own refunds when no token could be made", async () => {
+    const s = await setup({ credits: 2 });
+    vi.mocked(createLiveToken).mockRejectedValueOnce(new Error("Gemini is down"));
+    expect((await start(s)).status).toBe(502);
+
+    const first = (await start(s)).body.interviewId;
+    expect((await fail(s, first)).body.refunded).toBe(true);
+    const second = (await start(s)).body.interviewId;
+    expect((await fail(s, second)).body.refunded).toBe(false);
+    expect(await balance(s.user.id)).toBe(1);
+
+    await query("UPDATE interviews SET started_at = now() - interval '8 days' WHERE id = $1", [first]);
+    const third = (await start(s)).body.interviewId;
+    expect((await fail(s, third)).body.refunded).toBe(true);
+    expect(await balance(s.user.id)).toBe(1);
   });
 
   it("marks a byok interview failed with nothing to refund", async () => {

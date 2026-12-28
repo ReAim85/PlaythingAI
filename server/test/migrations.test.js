@@ -14,7 +14,7 @@ describe("database migrations", () => {
   it("running them again changes nothing", async () => {
     await migrate({ log: () => {} });
     const { rows } = await query("SELECT version FROM schema_migrations");
-    expect(rows.map((r) => r.version).sort()).toEqual(["001_init", "002_free_credit_claims"]);
+    expect(rows.map((r) => r.version).sort()).toEqual(["001_init", "002_free_credit_claims", "003_interview_limits"]);
   });
 
   it("refuses to start when an applied migration was edited", async () => {

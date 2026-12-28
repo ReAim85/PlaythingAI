@@ -162,14 +162,14 @@ describe("lib/gemini.js (with @google/genai mocked)", () => {
     vi.setSystemTime(new Date("2026-12-29T01:00:00.000Z"));
     genai.create.mockResolvedValueOnce({ name: "auth_tokens/abc123" });
 
-    const result = await real.createLiveToken({ apiKey: "user-key", model: "gemini-live-test", maxMinutes: 20 });
+    const result = await real.createLiveToken({ apiKey: "user-key", model: "gemini-live-test", maxMinutes: 10 });
 
-    expect(result).toEqual({ token: "auth_tokens/abc123", expiresAt: "2026-12-29T01:25:00.000Z" });
+    expect(result).toEqual({ token: "auth_tokens/abc123", expiresAt: "2026-12-29T01:12:00.000Z" });
     expect(genai.options[0]).toMatchObject({ apiKey: "user-key", httpOptions: { apiVersion: "v1alpha" } });
     expect(genai.create).toHaveBeenCalledWith({
       config: {
         uses: 1,
-        expireTime: "2026-12-29T01:25:00.000Z",
+        expireTime: "2026-12-29T01:12:00.000Z",
         newSessionExpireTime: "2026-12-29T01:01:00.000Z",
         liveConnectConstraints: { model: "gemini-live-test" },
         lockAdditionalFields: [],

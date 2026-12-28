@@ -21,8 +21,9 @@ router.use(requireAuth, requireVerified);
 // A credit comes back on /fail only this soon after the start: a session that never connects fails within seconds.
 // Short on purpose: a long window would let someone talk for a few minutes, call /fail and get the credit back.
 const REFUND_WINDOW_SECONDS = 90;
-// And at most this many /fail refunds per user per day (the same trick, repeated).
-const MAX_FAIL_REFUNDS_PER_DAY = 3;
+// And only one /fail refund per user in this many days. The server can't see the Live session, so a modified browser
+// could call /fail and keep talking until the token expires.
+const FAIL_REFUND_DAYS = 7;
 
 const interviewNotFound = () => notFound("We couldn't find that interview.");
 
@@ -65,7 +66,7 @@ router.post(
     ]);
     if (!analyses[0]) throw notFound("We couldn't find that resume analysis.");
 
-    const { interviewId, apiKey } = await tx(async (client) => {
+    const { interviewId, apiKey, maxMinutes } = await tx(async (client) => {
       // Lock the user's row so two starts at the same moment run one after the other.
       await client.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [userId]);
       // A 'started' interview older than the longest possible session (the token is dead by then) was abandoned.
@@ -98,11 +99,12 @@ router.post(
         }
       }
 
-      // Caps the server's daily Gemini bill. Starts at the same moment can overshoot it by one or two; that's fine.
+      // Caps the server's daily Gemini bill. Interviews that never got a token cost nothing, so they don't count.
+      // Starts at the same moment can overshoot it by one or two; that's fine.
       if (mode === "credit" && config.creditInterviewsPerDay > 0) {
         const { rows: today } = await client.query(
           `SELECT count(*)::int AS n FROM interviews
-            WHERE mode = 'credit' AND NOT credit_refunded AND started_at > now() - interval '24 hours'`,
+            WHERE mode = 'credit' AND (NOT credit_refunded OR fail_refund) AND started_at > now() - interval '24 hours'`,
         );
         if (today[0].n >= config.creditInterviewsPerDay) {
           throw unavailable(
@@ -120,12 +122,17 @@ router.post(
         const spent = await changeCredits(client, userId, -1, "interview", rows[0].id);
         if (spent.insufficient) throw paymentRequired(); // rolls back the interview row too
       }
-      return { interviewId: rows[0].id, apiKey: key };
+      let minutes = config.interviewMaxMinutes;
+      if (mode === "credit") {
+        const { rows: paid } = await client.query("SELECT 1 FROM payments WHERE user_id = $1 AND status = 'paid' LIMIT 1", [userId]);
+        if (!paid[0]) minutes = config.freeTrialMaxMinutes;
+      }
+      return { interviewId: rows[0].id, apiKey: key, maxMinutes: minutes };
     });
 
     let live;
     try {
-      live = await createLiveToken({ apiKey, model: config.gemini.liveModel, maxMinutes: config.interviewMaxMinutes });
+      live = await createLiveToken({ apiKey, model: config.gemini.liveModel, maxMinutes });
     } catch (err) {
       const message = String(err?.message ?? err);
       console.error(`[interviews] couldn't mint a Live token for ${interviewId} (${mode}):`, apiKey ? message.split(apiKey).join("[key]") : message);
@@ -151,7 +158,7 @@ router.post(
       token: live.token,
       model: config.gemini.liveModel,
       expiresAt: live.expiresAt,
-      maxMinutes: config.interviewMaxMinutes,
+      maxMinutes,
       mode,
       user: await loadPublicUser(userId),
     });
@@ -217,7 +224,7 @@ async function evaluate(interview, transcript) {
   };
   const formatted = transcript
     .filter((e) => e.text !== "[audio segment]")
-    .map((e) => `${e.role === "interviewer" ? "Interviewer (Alex)" : "Candidate"}: ${e.text}`)
+    .map((e) => `${e.role === "interviewer" ? "Interviewer (Karma)" : "Candidate"}: ${e.text}`)
     .join("\n")
     .slice(0, MAX_PROMPT_TRANSCRIPT_CHARS);
 
@@ -271,6 +278,7 @@ const completeSchema = z.object({
 
 // Saves the transcript first (so it's never lost), then scores it. If scoring fails the interview stays 'completed'
 // with no evaluation, and calling this again retries the scoring.
+// An abandoned interview can still be completed: someone who reloaded mid-call submits the browser's copy later.
 router.post("/:id/complete", async (req, res) => {
   const id = interviewIdFrom(req);
   const { transcript, durationSeconds } = validate(completeSchema, req.body);
@@ -279,7 +287,7 @@ router.post("/:id/complete", async (req, res) => {
     `UPDATE interviews
         SET transcript = $3, duration_seconds = COALESCE($4, duration_seconds), status = 'completed',
             ended_at = COALESCE(ended_at, now())
-      WHERE id = $1 AND user_id = $2 AND (status = 'started' OR (status = 'completed' AND evaluation IS NULL))
+      WHERE id = $1 AND user_id = $2 AND (status IN ('started', 'abandoned') OR (status = 'completed' AND evaluation IS NULL))
       RETURNING *`,
     [id, req.user.id, JSON.stringify(transcript), durationSeconds ?? null],
   );
@@ -312,7 +320,7 @@ router.post("/:id/complete", async (req, res) => {
 const failSchema = z.object({ reason: z.string().max(500).optional() });
 
 // The browser couldn't run the interview. Marks it failed and, for a credit interview still 'started' within
-// REFUND_WINDOW_SECONDS of its start with no transcript, returns the credit (at most MAX_FAIL_REFUNDS_PER_DAY a day).
+// REFUND_WINDOW_SECONDS of its start with no transcript, returns the credit (once every FAIL_REFUND_DAYS days).
 // Safe to call again.
 router.post("/:id/fail", async (req, res) => {
   const id = interviewIdFrom(req);
@@ -332,15 +340,15 @@ router.post("/:id/fail", async (req, res) => {
     let refund = interview.mode === "credit" && interview.no_transcript && interview.in_refund_window;
     if (refund) {
       const { rows: recent } = await client.query(
-        `SELECT count(*)::int AS n FROM credit_ledger
-          WHERE user_id = $1 AND reason = 'refund' AND created_at > now() - interval '24 hours'`,
-        [req.user.id],
+        `SELECT 1 FROM interviews
+          WHERE user_id = $1 AND fail_refund AND started_at > now() - make_interval(days => $2) LIMIT 1`,
+        [req.user.id, FAIL_REFUND_DAYS],
       );
-      if (recent[0].n >= MAX_FAIL_REFUNDS_PER_DAY) refund = false;
+      if (recent[0]) refund = false;
     }
     if (refund) await changeCredits(client, req.user.id, 1, "refund", id);
     await client.query(
-      "UPDATE interviews SET status = 'failed', ended_at = now(), credit_refunded = credit_refunded OR $2 WHERE id = $1",
+      "UPDATE interviews SET status = 'failed', ended_at = now(), credit_refunded = credit_refunded OR $2, fail_refund = $2 WHERE id = $1",
       [id, refund],
     );
     return interview.credit_refunded || refund;

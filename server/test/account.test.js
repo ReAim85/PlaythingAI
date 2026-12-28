@@ -101,7 +101,7 @@ describe("account", () => {
     expect(res.body.success).toBe(true);
     expect(res.body.user).toEqual({
       id: user.id, email: "owner@example.com", name: "Test User", emailVerified: true, credits: 5, hasGeminiKey: true,
-      geminiKeyLast4: "WXYZ", isAdmin: false, createdAt: user.created_at.toISOString(),
+      geminiKeyLast4: "WXYZ", isAdmin: false, interviewMinutes: { credit: 10, byok: 10 }, createdAt: user.created_at.toISOString(),
     });
     expect(res.body.resume_analyses).toEqual([
       expect.objectContaining({ job_title: "mine engineer", ats_score: 72, result: { atsScore: 72, tag: "mine" } }),
