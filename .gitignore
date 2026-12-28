@@ -23,3 +23,14 @@ dist-ssr
 *.sln
 *.sw?
 *.env
+
+# Local files that must never be committed
+/chainctl
+/.agents/
+/skills-lock.json
+/brag-output*/
+/*.pptx
+/Undertaking*.pdf
+/undertaking.pdf
+server/uploads/
+server/.pgdata/
