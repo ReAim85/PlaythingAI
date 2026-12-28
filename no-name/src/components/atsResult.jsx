@@ -125,14 +125,14 @@ export default function AtsResult({ data, credits, hasGeminiKey, onStartIntervie
   };
 
   return (
-    <Box minH="100vh" bg="gray.950" p={6} sx={{ fontFamily: "'DM Sans', sans-serif" }}>
+    <Box minH="100vh" p={6} sx={{ fontFamily: "'DM Sans', sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap');`}</style>
 
       <Box maxW="680px" mx="auto">
         {/* Header */}
         <HStack justify="space-between" mb={8} align="flex-start">
           <VStack spacing={0} align="flex-start">
-            <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.400"
+            <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.700"
               textTransform="uppercase">ATS Analysis</Text>
             <Text fontSize="2xl" color="amber.800" sx={{ fontFamily: "'DM Serif Display', serif" }}>
               {resume.name}

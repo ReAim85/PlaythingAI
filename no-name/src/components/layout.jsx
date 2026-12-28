@@ -1,6 +1,6 @@
 // The site chrome (nav, footer, app shell) and the small building blocks the product pages share,
 // all in the landing page's look: white and off-white, navy buttons, DM Sans and DM Serif Display.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link as RouterLink, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Box, Flex, HStack, VStack, Text, Heading, Button, Badge, Spinner, Link,
@@ -237,14 +237,34 @@ export function AuthCard({ title, subtitle, children, footer }) {
   );
 }
 
+const RESEND_WAIT_SECONDS = 60;
+
 function VerifyBanner({ email }) {
+  const { refreshUser } = useAuth();
   const toast = useToast();
   const [sending, setSending] = useState(false);
+  const [wait, setWait] = useState(0); // seconds until Resend works again
+
+  // Coming back from the inbox: the email may have been verified in another tab.
+  useEffect(() => {
+    const check = () => {
+      refreshUser().catch(() => {});
+    };
+    window.addEventListener('focus', check);
+    return () => window.removeEventListener('focus', check);
+  }, [refreshUser]);
+
+  useEffect(() => {
+    if (wait <= 0) return undefined;
+    const timer = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
 
   const resend = async () => {
     setSending(true);
     try {
       await api('/api/auth/resend-verification', { method: 'POST' });
+      setWait(RESEND_WAIT_SECONDS);
       toast({ status: 'success', title: 'Verification email sent', description: `Check ${email}, and your spam folder.`, isClosable: true });
     } catch (err) {
       toast({ status: 'error', title: "Couldn't send the email", description: err.message, isClosable: true });
@@ -258,11 +278,20 @@ function VerifyBanner({ email }) {
       <Flex maxW="1100px" mx="auto" align="center" justify="space-between" gap={3} wrap="wrap">
         <Text fontSize="sm" color="#92400e">
           Verify your email to unlock your free interview. We sent a link to <b>{email}</b>.
+          Not there? Check your spam folder.
         </Text>
-        <Button size="sm" onClick={resend} isLoading={sending} bg="white" border="1px solid" borderColor="#fcd34d"
+        <HStack spacing={3}>
+        {/@(gmail|googlemail)\.com$/i.test(email) && (
+          <Link href="https://mail.google.com/" isExternal fontSize="sm" fontWeight="500" color="#92400e"
+            textDecoration="underline">
+            Open Gmail
+          </Link>
+        )}
+        <Button size="sm" onClick={resend} isLoading={sending} isDisabled={wait > 0} bg="white" border="1px solid" borderColor="#fcd34d"
           color="#92400e" fontWeight="500" _hover={{ bg: '#fef3c7' }}>
-          Resend email
+          {wait > 0 ? `Resend in ${wait} s` : 'Resend email'}
         </Button>
+        </HStack>
       </Flex>
     </Box>
   );

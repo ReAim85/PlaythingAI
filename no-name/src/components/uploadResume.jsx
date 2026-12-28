@@ -108,7 +108,7 @@ export default function UploadResume({ onAnalysisComplete }) {
   };
 
   return (
-    <Box minH="100vh" bg="gray.950" display="flex" alignItems="center" justifyContent="center" p={6}
+    <Box minH="100vh" display="flex" alignItems="center" justifyContent="center" p={6}
       sx={{ fontFamily: "'DM Sans', sans-serif" }}>
 
       {/* Google Font */}
@@ -117,11 +117,11 @@ export default function UploadResume({ onAnalysisComplete }) {
       <Box w="full" maxW="560px">
         {/* Header */}
         <VStack spacing={1} mb={10} align="flex-start">
-          <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.400"
+          <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.700"
             textTransform="uppercase" sx={{ fontFamily: "'DM Sans', sans-serif" }}>
             PLAYTHING AI
           </Text>
-          <Text fontSize="3xl" fontWeight="400" color="amber"
+          <Text fontSize="3xl" fontWeight="400" color="amber.700"
             sx={{ fontFamily: "'DM Serif Display', serif", lineHeight: 1.2 }}>
             Upload Your Resume
           </Text>
@@ -283,14 +283,14 @@ export default function UploadResume({ onAnalysisComplete }) {
             isLoading={loading}
             loadingText="Analysing…"
             spinner={<Spinner size="sm" color="gray.900" />}
-            bg="amber.700"
-            color="black"
+            bg="amber.400"
+            color="gray.900"
             fontWeight="600"
             fontSize="sm"
             letterSpacing="0.05em"
             size="lg"
             borderRadius="xl"
-            _hover={{ bg: 'amber.700', transform: 'translateY(-1px)', boxShadow: '0 8px 24px rgba(251,191,36,0.25)' }}
+            _hover={{ bg: 'amber.300', transform: 'translateY(-1px)', boxShadow: '0 8px 24px rgba(251,191,36,0.25)' }}
             _active={{ transform: 'translateY(0)' }}
             transition="all 0.2s"
             isDisabled={!file || loading}

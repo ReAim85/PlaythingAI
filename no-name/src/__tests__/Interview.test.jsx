@@ -196,4 +196,100 @@ describe("live interview", () => {
     expect(screen.getByRole("link", { name: /add it in settings/i })).toHaveAttribute("href", "/app/settings");
     expect(live.callbacks).toBeNull();
   });
+
+  it("asks for the credit back when only Karma spoke", async () => {
+    const fetchMock = setup();
+    await startLiveInterview();
+    receive(...conversation.slice(0, 2));
+    act(() => live.callbacks.onclose());
+
+    expect(await screen.findByText(/your credit has been returned/i)).toBeInTheDocument();
+    expect(called(fetchMock, "/complete")).toHaveLength(0);
+  });
+
+  it("never creates the interview (no credit spent) when the microphone is blocked", async () => {
+    const fetchMock = setup();
+    navigator.mediaDevices.getUserMedia.mockRejectedValue(new Error("NotAllowedError"));
+    await pressStart();
+
+    expect(await screen.findByText(/no credit was used/i)).toBeInTheDocument();
+    expect(called(fetchMock, "/api/interviews")).toHaveLength(0);
+  });
+
+  it("keeps a copy in the browser until the report is ready", async () => {
+    setup({ "POST /api/interviews/int-1/complete": [502, { success: false, error: "Couldn't score it.", code: "server_error" }] });
+    await startLiveInterview();
+    receive(...conversation);
+    fireEvent.click(screen.getByRole("button", { name: /end call/i }));
+
+    expect(await screen.findByText(/couldn't score it/i)).toBeInTheDocument();
+    const saved = JSON.parse(localStorage.getItem("playthingai.interview.int-1"));
+    expect(saved).toMatchObject({ interviewId: "int-1", userId: testUser.id });
+    expect(saved.transcript).toHaveLength(2);
+
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(await screen.findByText(/overall score/i)).toBeInTheDocument();
+    expect(localStorage.getItem("playthingai.interview.int-1")).toBeNull();
+  });
+
+  it("stops sending mic audio while muted", async () => {
+    setup();
+    const nodes = [];
+    vi.stubGlobal("AudioWorkletNode", class extends FakeWorkletNode {
+      constructor() { super(); nodes.push(this); }
+    });
+    await startLiveInterview();
+    await waitFor(() => expect(nodes[0]?.port.onmessage).toBeTypeOf("function"));
+    const speak = () => nodes[0].port.onmessage({ data: new Int16Array(512).buffer });
+    const audioSent = () => live.session.sendRealtimeInput.mock.calls.filter(([m]) => m.audio).length;
+
+    speak();
+    expect(audioSent()).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
+    expect(live.session.sendRealtimeInput).toHaveBeenLastCalledWith({ audioStreamEnd: true });
+    speak();
+    expect(audioSent()).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    speak();
+    expect(audioSent()).toBe(2);
+  });
+
+  it("offers to end an interview that is still open, then starts the new one", async () => {
+    let open = true;
+    const conflict = { success: false, error: "You already have an interview in progress.", code: "interview_in_progress" };
+    const reply = (status, body) => new Response(JSON.stringify(body), { status });
+    setup({
+      "GET /api/interviews": [200, { success: true, interviews: [{ id: "old-1", status: "started" }] }],
+      "POST /api/interviews": () => (open ? reply(409, conflict) : reply(201, started)),
+      "POST /api/interviews/old-1/fail": () => {
+        open = false;
+        return reply(200, { success: true, refunded: false, user: testUser });
+      },
+    });
+    await pressStart();
+    fireEvent.click(await screen.findByRole("button", { name: /end it and start a new one/i }));
+    await waitFor(() => expect(live.callbacks).not.toBeNull());
+  });
+
+  it("finishes a cut-off interview from the dashboard, and ignores another user's copy", async () => {
+    const copy = { interviewId: "int-1", userId: testUser.id, jobTitle: "Software Engineer", durationSeconds: 60,
+      transcript: [{ role: "candidate", text: "Hello." }] };
+    const fetchMock = setup({
+      "GET /api/interviews": [200, { success: true, interviews: [] }],
+      "GET /api/resume/analyses": [200, { success: true, analyses: [] }],
+      "GET /api/interviews/int-1": [200, scored],
+    });
+    localStorage.setItem("playthingai.interview.int-1", JSON.stringify(copy));
+    localStorage.setItem("playthingai.interview.int-2", JSON.stringify({ ...copy, interviewId: "int-2", userId: "someone-else" }));
+    renderApp("/app");
+
+    const buttons = await screen.findAllByRole("button", { name: /finish your interview report/i });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(await screen.findByText(/overall score/i)).toBeInTheDocument();
+    expect(called(fetchMock, "/int-1/complete")).toHaveLength(1);
+    expect(localStorage.getItem("playthingai.interview.int-1")).toBeNull();
+    expect(localStorage.getItem("playthingai.interview.int-2")).not.toBeNull();
+  });
 });

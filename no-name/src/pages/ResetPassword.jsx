@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Box, Text, VStack, useToast } from '@chakra-ui/react';
 import { api } from '../lib/api';
@@ -17,6 +17,11 @@ export default function ResetPassword() {
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+
+  // keep the one-time token out of the address bar and the browser history.
+  useEffect(() => {
+    if (token) window.history.replaceState(window.history.state, '', window.location.pathname);
+  }, [token]);
 
   if (!token) {
     return (

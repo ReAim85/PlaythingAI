@@ -236,7 +236,8 @@ export function Privacy() {
         <Text>
           We keep your data until you delete your account. Deleting it removes your profile, resume analyses, interviews,
           sessions and saved key. Payment records are kept, no longer linked to you, for as long as tax and accounting
-          law requires. Short-lived server logs are deleted on a rolling basis.
+          law requires. We also keep a one-way hash of your email address, only so the same inbox can't claim the free
+          interview twice. Short-lived server logs are deleted on a rolling basis.
         </Text>
       </Section>
 
@@ -255,7 +256,8 @@ export function Privacy() {
 
       <Section title="8. Browser storage">
         <Text>
-          We keep your login token in your browser's local storage so you stay logged in. We don't use advertising or
+          We keep your login token in your browser's local storage so you stay logged in, and a copy of a running
+          interview's transcript until its report is ready, so a dropped connection doesn't lose it. We don't use advertising or
           tracking cookies. Razorpay's checkout may set its own cookies when you pay.
         </Text>
       </Section>
@@ -306,8 +308,8 @@ export function Refunds() {
           <li>Credits don't expire. Unused credits stay in your account until you use them.</li>
           <li>Once a credit has been used for an interview, it can't be refunded in cash.</li>
           <li>
-            An interview that never connects gives its credit back to your account automatically, usually straight away.
-            If that didn't happen, write to us and we'll look into it.
+            If a call never connects, its credit comes back to your account automatically, up to once a week. For anything
+            else that went wrong on our side, write to us and we'll put it right.
           </li>
           <li>
             If you bought credits by mistake and haven't used them, write to us within 7 days of the purchase; we review

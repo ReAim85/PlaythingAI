@@ -16,7 +16,7 @@ function ScoreGauge({ value, label, description }) {
     <Box bg={bg} border="1px solid" borderColor={border} borderRadius="xl" p={4} textAlign="center">
       <CircularProgress value={value * 10} size="72px" thickness="6px" color={color} trackColor="gray.800" mb={2}>
         <CircularProgressLabel>
-          <Text fontSize="lg" fontWeight="700" color="amber.300"
+          <Text fontSize="lg" fontWeight="700" color="amber.700"
             sx={{ fontFamily: "'DM Serif Display', serif" }}>{value}</Text>
         </CircularProgressLabel>
       </CircularProgress>
@@ -151,7 +151,7 @@ export default function InterviewReport({ evaluation, overallScore, transcript =
           {evaluation.improvements && (
             <Box bg="rgba(245,158,11,0.05)" border="1px solid" borderColor="rgba(245,158,11,0.15)"
               borderRadius="xl" p={4}>
-              <Text fontSize="xs" color="amber.400" fontWeight="600" letterSpacing="0.1em"
+              <Text fontSize="xs" color="amber.700" fontWeight="600" letterSpacing="0.1em"
                 textTransform="uppercase" mb={3}>To Improve</Text>
               <VStack spacing={2} align="stretch">
                 {evaluation.improvements.map((s, i) => (

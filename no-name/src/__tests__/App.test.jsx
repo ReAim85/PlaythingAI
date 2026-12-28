@@ -12,7 +12,7 @@ describe("App", () => {
   it("sends a logged-out visitor to sign up when get started is clicked", async () => {
     mockFetch({});
     renderApp("/");
-    fireEvent.click(screen.getByRole("button", { name: /analyse my resume/i }));
+    fireEvent.click(screen.getByRole("button", { name: /start free/i }));
     expect(await screen.findByRole("heading", { name: /create your account/i })).toBeInTheDocument();
   });
 

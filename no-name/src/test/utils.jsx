@@ -15,6 +15,7 @@ export const testUser = {
   hasGeminiKey: false,
   geminiKeyLast4: null,
   isAdmin: false,
+  interviewMinutes: { credit: 10, byok: 10 },
   createdAt: "2026-12-01T10:00:00.000Z",
 };
 

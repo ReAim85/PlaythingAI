@@ -82,7 +82,7 @@ describe("Evaluator", () => {
   it("shows loading state initially", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     renderEvaluator();
-    expect(screen.getByText(/evaluating your interview/i)).toBeInTheDocument();
+    expect(screen.getByText(/writing your report/i)).toBeInTheDocument();
   });
 
   it("renders evaluation report header", () => {

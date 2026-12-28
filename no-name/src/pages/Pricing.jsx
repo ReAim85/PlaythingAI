@@ -42,7 +42,7 @@ export default function Pricing() {
           <Text fontSize="xl" fontFamily={SERIF} mb={2}>Free when you verify your email</Text>
           <Text fontSize="sm" color={C.muted} lineHeight="1.7">
             Sign up and confirm your email address, and we add 1 free interview credit, so you can try the whole flow:
-            ATS score, live interview and report.
+            ATS score, a short live interview (up to 5 minutes) and the report.
           </Text>
         </Card>
         <Card>

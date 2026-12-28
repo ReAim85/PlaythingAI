@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Box, Text, VStack, useToast } from '@chakra-ui/react';
+import { Box, Checkbox, FormControl, FormErrorMessage, VStack, useToast } from '@chakra-ui/react';
 import { useAuth } from '../lib/auth';
 import { emailError, passwordError } from '../lib/validation';
-import { C } from '../lib/theme';
 import { AuthCard, PrimaryButton, TextField, TextLink } from '../components/layout';
 
 export default function Signup() {
@@ -12,6 +11,7 @@ export default function Signup() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [adult, setAdult] = useState(false);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
 
@@ -24,9 +24,10 @@ export default function Signup() {
       name: name.trim() ? null : 'Enter your name.',
       email: emailError(email),
       password: passwordError(password),
+      adult: adult ? null : 'Please confirm this to create an account.',
     };
     setErrors(found);
-    if (found.name || found.email || found.password) return;
+    if (found.name || found.email || found.password || found.adult) return;
     setBusy(true);
     try {
       await signup({ name: name.trim(), email: email.trim(), password });
@@ -57,11 +58,14 @@ export default function Signup() {
           <TextField label="Password" type="password" autoComplete="new-password" maxLength={128} value={password}
             error={errors.password} helper="At least 8 characters."
             onChange={(e) => setPassword(e.target.value)} />
+          <FormControl isInvalid={Boolean(errors.adult)}>
+            <Checkbox size="sm" isChecked={adult} onChange={(e) => setAdult(e.target.checked)}>
+              I'm 18 or older and agree to the <TextLink to="/terms">Terms</TextLink> and{' '}
+              <TextLink to="/privacy">Privacy Policy</TextLink>.
+            </Checkbox>
+            <FormErrorMessage fontSize="xs">{errors.adult}</FormErrorMessage>
+          </FormControl>
           <PrimaryButton type="submit" isLoading={busy} loadingText="Creating account">Create account</PrimaryButton>
-          <Text fontSize="xs" color={C.muted} lineHeight="1.6">
-            By creating an account you agree to our <TextLink to="/terms">Terms of Service</TextLink> and{' '}
-            <TextLink to="/privacy">Privacy Policy</TextLink>.
-          </Text>
         </VStack>
       </Box>
     </AuthCard>

@@ -199,6 +199,7 @@ export const useGeminiLive = () => {
   const speakingTimerRef = useRef(null);
   const activeRef = useRef(false);
   const isSendingRef = useRef(false); // Backpressure guard
+  const mutedRef = useRef(false); // while true, no mic audio leaves the browser
   // bumped by stopInterview, so a start still connecting knows it was cancelled
   // (the page can be left mid-connect now that the app has real urls).
   const attemptRef = useRef(0);
@@ -286,6 +287,21 @@ export const useGeminiLive = () => {
     try {
       await initAudio();
 
+      // the mic comes first: a blocked mic must never cost a credit.
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch {
+        throw new Error(
+          "Allow microphone access in your browser to start the interview. No credit was used.",
+        );
+      }
+      if (cancelled()) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      micStreamRef.current = stream;
+
       const { token, model } = await getSession();
       if (cancelled()) return;
 
@@ -317,15 +333,6 @@ export const useGeminiLive = () => {
             setStatus("live");
             activeRef.current = true;
 
-            const stream = await navigator.mediaDevices.getUserMedia({
-              audio: true,
-            });
-            if (cancelled()) {
-              stream.getTracks().forEach((t) => t.stop());
-              return;
-            }
-            micStreamRef.current = stream;
-
             const micContext = new AudioContext({ sampleRate: 16000 });
             micContextRef.current = micContext;
             await micContext.audioWorklet.addModule("/recorder-worklet.js");
@@ -346,6 +353,7 @@ export const useGeminiLive = () => {
               // Backpressure: drop frame if previous send hasn't finished
               if (
                 !activeRef.current ||
+                mutedRef.current ||
                 !sessionRef.current ||
                 isSendingRef.current
               )
@@ -501,13 +509,15 @@ export const useGeminiLive = () => {
     }
   }, []);
 
-  // lets the interview page add an entry to the transcript by hand.
-  // we use it to save the code the candidate typed so it can be graded later.
-  const appendTranscriptEntry = useCallback((entry) => {
-    alexTranscriptRef.current.push({
-      ...entry,
-      timestamp: new Date().toISOString(),
-    });
+  // muting stops sending mic audio. gemini is told the audio paused, so it answers what was said so far.
+  const setMicMuted = useCallback((muted) => {
+    mutedRef.current = muted;
+    if (!muted) return;
+    try {
+      sessionRef.current?.sendRealtimeInput({ audioStreamEnd: true });
+    } catch {
+      // session already closed, nothing to do
+    }
   }, []);
 
   return {
@@ -515,7 +525,7 @@ export const useGeminiLive = () => {
     stopInterview,
     getAlexTranscript,
     sendDirective,
-    appendTranscriptEntry,
+    setMicMuted,
     isSpeaking,
     status,
     error,

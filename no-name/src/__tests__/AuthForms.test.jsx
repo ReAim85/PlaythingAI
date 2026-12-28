@@ -33,6 +33,9 @@ describe("Signup", () => {
     fill(/email/i, " asha@example.com ");
     fill(/password/i, "longenough1");
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+    expect(await screen.findByText(/please confirm this/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /18 or older/i }));
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
 
     expect(await screen.findByRole("heading", { name: /welcome back, asha/i })).toBeInTheDocument();
     expect(screen.getByText(/verify your email to unlock your free interview/i)).toBeInTheDocument();

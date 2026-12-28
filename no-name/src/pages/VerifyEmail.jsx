@@ -23,9 +23,11 @@ export default function VerifyEmail() {
   useEffect(() => {
     if (!token || sentRef.current) return;
     sentRef.current = true;
+    // keep the one-time token out of the address bar and the browser history.
+    window.history.replaceState(window.history.state, '', window.location.pathname);
     api('/api/auth/verify-email', { method: 'POST', body: { token } })
-      .then(() => {
-        setResult({ status: 'done' });
+      .then((data) => {
+        setResult({ status: 'done', credits: data.user?.credits ?? 0 });
         // Logged in here? Pick up the new credit and the verified flag.
         if (getToken()) refreshUser().catch(() => {});
       })
@@ -59,10 +61,15 @@ export default function VerifyEmail() {
       <AuthCard title="Email verified">
         <VStack align="stretch" spacing={5}>
           <Text fontSize="sm" color={C.body} lineHeight="1.7">
-            Thanks for confirming your email. <b>1 free interview added</b> to your account.
+            Thanks for confirming your email.{' '}
+            {result.credits > 0
+              ? <b>Your free interview is ready.</b>
+              : 'This inbox has already used its free interview, so buy a credit or add your own Gemini key to practise.'}
           </Text>
           {user ? (
-            <PrimaryButton as={RouterLink} to="/app/practice">Start your free interview</PrimaryButton>
+            <PrimaryButton as={RouterLink} to={result.credits > 0 ? '/app/practice' : '/app'}>
+              {result.credits > 0 ? 'Start your free interview' : 'Go to your dashboard'}
+            </PrimaryButton>
           ) : (
             <PrimaryButton as={RouterLink} to="/login?next=%2Fapp%2Fpractice">Log in to start</PrimaryButton>
           )}

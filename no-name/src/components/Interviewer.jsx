@@ -8,15 +8,22 @@ import { useGeminiLive, buildInterviewerPrompt, buildBankInterviewerPrompt, isBa
 import { dsaQuestions, transitionNote, formatProblemDirective } from '../data/dsaQuestions';
 import { bankQuestions, bankTransitionNote, formatBankQuestionDirective } from '../data/bankQuestions';
 import { api } from '../lib/api';
+import { completeInterview, saveInterview, savedInterviews } from '../lib/savedInterviews';
+import MicCheck from './micCheck';
 import { useAuth } from '../lib/auth';
 import { formatClock } from '../lib/format';
 
-// how long the opening resume chat runs before we switch to coding.
-// lower this (for example to 20) when you want to test the switch without waiting.
-const TRANSITION_AT_SECONDS = 180;
+// the share of the interview the opening resume chat gets before we switch to coding.
+// lower this (for example to 0.05) when you want to test the switch without waiting.
+const TRANSITION_AT = 0.4;
 
-// the clock turns red for the last two minutes.
+// for the last two minutes the clock is red, and karma is told to wrap up.
 const LOW_TIME_SECONDS = 120;
+const wrapUpNote =
+  '[DIRECTOR NOTE - DO NOT READ ALOUD] About two minutes are left. Let the candidate finish, do not start a new topic, then close the interview warmly. [END NOTE]';
+
+// how often the running interview is copied to the browser's storage.
+const SAVE_EVERY_MS = 3000;
 
 // the server takes at most 400 transcript entries of at most 4,000 characters each, as { role, text }.
 function toServerTranscript(entries) {
@@ -34,7 +41,9 @@ function creditMessage(failure) {
       : 'No credit was used: this interview ran on your own Gemini key.';
   }
   if (failure.refunded) return 'Your credit has been returned.';
-  if (failure.confirmed) return "The credit couldn't be returned automatically. If you think that's wrong, contact us.";
+  if (failure.confirmed) {
+    return 'The credit was not returned: refunds for dropped calls work in the first 90 seconds, once a week. If something went wrong on our side, contact us.';
+  }
   return "We couldn't confirm whether your credit was returned. Check your balance on the dashboard.";
 }
 
@@ -220,7 +229,7 @@ function KarmaCard({ isLive, isConnecting, isSpeaking, secondsLeft }) {
           fontWeight="600"
           letterSpacing="0.15em"
           textTransform="uppercase"
-          color={isLive && isSpeaking ? 'amber.500' : 'gray.700'}
+          color={isLive && isSpeaking ? 'amber.500' : 'gray.500'}
           transition="color 0.3s ease"
         >
           {isLive && isSpeaking ? 'Karma is speaking' : isLive ? 'Listening…' : 'Waiting'}
@@ -260,6 +269,7 @@ function LiveControls({ onEnd, muted, onToggleMute }) {
         borderRadius="xl"
         _hover={{ bg: muted ? 'red.800' : 'gray.700' }}
         title={muted ? 'Unmute' : 'Mute'}
+        aria-label={muted ? 'Unmute' : 'Mute'}
         transition="all 0.2s"
       >
         <MicIcon muted={muted} />
@@ -268,11 +278,36 @@ function LiveControls({ onEnd, muted, onToggleMute }) {
   );
 }
 
+// in the coding round the controls sit under karma on a big screen, and stay at the bottom of a phone,
+// where the problem and the editor would otherwise push them out of sight.
+function CallBar({ secondsLeft, ...controls }) {
+  return (
+    <Box
+      position={{ base: 'fixed', lg: 'static' }}
+      bottom={0}
+      left={0}
+      right={0}
+      zIndex={110}
+      bg={{ base: 'gray.900', lg: 'transparent' }}
+      px={{ base: 4, lg: 0 }}
+      py={{ base: 3, lg: 0 }}
+    >
+      <HStack spacing={3}>
+        <Text display={{ base: 'block', lg: 'none' }} fontSize="sm" fontWeight="600"
+          color={secondsLeft <= LOW_TIME_SECONDS ? 'red.300' : 'amber.300'}>
+          {formatClock(secondsLeft)}
+        </Text>
+        <Box flex="1"><LiveControls {...controls} /></Box>
+      </HStack>
+    </Box>
+  );
+}
+
 // mode: 'credit' (spends 1 credit) or 'byok' (runs on the user's own gemini key), chosen on the ats screen.
 export default function Interviewer({ atsData, mode, onInterviewEnd }) {
   const {
     startInterview, stopInterview, getAlexTranscript,
-    sendDirective, appendTranscriptEntry, isSpeaking, status, error, goAway,
+    sendDirective, setMicMuted, isSpeaking, status, error, goAway,
   } = useGeminiLive();
   const { user, setUser } = useAuth();
   const toast = useToast();
@@ -286,6 +321,9 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
   const [failure, setFailure] = useState(null);
   // the server's daily budget for interviews on its own key is used up (503 daily_limit_reached).
   const [limitReached, setLimitReached] = useState(false);
+  // an interview that is still running according to the server (409): { id, saved } or null.
+  const [running, setRunning] = useState(null);
+  const [resolving, setResolving] = useState(false);
   const liveSinceRef = useRef(null);
   const endedRef = useRef(false); // the call is over (ended, timed out, dropped or left)
   const leftRef = useRef(false); // the page was left
@@ -309,7 +347,7 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
   const isLastProblem = problemIndex === questions.length - 1;
 
   useEffect(() => {
-    if (!isLive || phase !== 'resume' || transitionedRef.current) return;
+    if (!isLive || !session || phase !== 'resume' || transitionedRef.current) return;
     const timer = setTimeout(() => {
       transitionedRef.current = true;
       setPhase('coding');
@@ -323,27 +361,24 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
           `${transitionNote}\n${formatProblemDirective(dsaQuestions[0], 0, dsaQuestions.length)}`,
         );
       }
-    }, TRANSITION_AT_SECONDS * 1000);
+    }, session.maxMinutes * 60 * 1000 * TRANSITION_AT);
     return () => clearTimeout(timer);
-  }, [isLive, phase, sendDirective, isBank]);
+  }, [isLive, session, phase, sendDirective, isBank]);
 
-  // the hook asks for this once the audio is ready. the mic is checked first so a blocked mic never
-  // costs a credit; then the server creates the interview (spending the credit in "credit" mode) and
-  // hands back the live token and model.
+  // the hook asks for this once the mic is ready: the server creates the interview (spending the credit
+  // in "credit" mode) and hands back the live token and model.
   const createSession = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((t) => t.stop());
-    } catch {
-      throw new Error('Allow microphone access in your browser to start the interview. No credit was used.');
-    }
-
     let data;
     try {
       data = await api('/api/interviews', { method: 'POST', body: { analysisId: atsData.analysisId, mode } });
     } catch (err) {
       // no credit is spent here; the hook shows the server's message.
       if (err.code === 'daily_limit_reached') setLimitReached(true);
+      if (err.code === 'interview_in_progress') {
+        const list = await api('/api/interviews').catch(() => null);
+        const open = list?.interviews?.find((iv) => iv.status === 'started');
+        if (open) setRunning({ id: open.id, saved: savedInterviews(user.id).find((s) => s.interviewId === open.id) });
+      }
       if (err.code === 'no_credits') {
         toast({
           status: 'info',
@@ -372,6 +407,9 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
     liveSinceRef.current = null;
     setFailure(null);
     setLimitReached(false);
+    setRunning(null);
+    setMuted(false);
+    setMicMuted(false);
     setSession(null);
     setSecondsLeft(null);
     transitionedRef.current = false;
@@ -382,14 +420,15 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
     startInterview(prompt, createSession);
   };
 
-  // stops the call and gathers the transcript, plus any code typed in the coding round.
-  const collectTranscript = () => {
-    stopInterview();
+  // what was said so far, plus any code typed in the coding round, also copied to the browser's storage.
+  // the transcript stays empty until the candidate has said something: there is nothing to score before that.
+  const snapshot = () => {
+    const entries = [...getAlexTranscript()];
     if (!isBank) {
       dsaQuestions.forEach((q, i) => {
         const code = (codeByProblem[i] || '').trim();
         if (code && code !== q.starterCode.trim()) {
-          appendTranscriptEntry({
+          entries.push({
             role: 'candidate',
             text: `[coding round - ${q.title} (${q.difficulty})] my code:\n\`\`\`\n${code}\n\`\`\``,
           });
@@ -397,7 +436,43 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
       });
     }
     const durationSeconds = liveSinceRef.current ? Math.round((Date.now() - liveSinceRef.current) / 1000) : 0;
-    return { transcript: toServerTranscript(getAlexTranscript()), durationSeconds };
+    const answered = entries.some((e) => e.role === 'candidate');
+    const transcript = answered ? toServerTranscript(entries) : [];
+    if (answered) {
+      saveInterview({ interviewId: session.interviewId, userId: user.id, jobTitle: atsData.job_title, transcript, durationSeconds });
+    }
+    return { transcript, durationSeconds };
+  };
+
+  // stops the call (which commits the last turn) and gathers the transcript.
+  const collectTranscript = () => {
+    stopInterview();
+    return snapshot();
+  };
+
+  const toggleMute = () => {
+    setMicMuted(!muted);
+    setMuted(!muted);
+  };
+
+  // the 409 box: score the copy saved in this browser, or end the old interview so a new one can start.
+  const resolveRunning = async () => {
+    setResolving(true);
+    try {
+      if (running.saved) {
+        await completeInterview(running.saved);
+        navigate(`/app/interviews/${running.id}`);
+        return;
+      }
+      const data = await api(`/api/interviews/${running.id}/fail`, { method: 'POST', body: { reason: 'ended_from_new_start' } });
+      if (data.user) setUser(data.user);
+      setRunning(null);
+      handleStart();
+    } catch (err) {
+      toast({ status: 'error', title: "That didn't work", description: err.message, isClosable: true });
+    } finally {
+      setResolving(false);
+    }
   };
 
   // tells the server the call never got going; it returns the credit when its rules allow.
@@ -469,17 +544,36 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
   // the countdown from the server's maxMinutes; the call ends by itself at zero.
   const onTimeUp = useEffectEvent(() => finish('timer'));
 
+  const onLowTime = useEffectEvent(() => {
+    sendDirective(wrapUpNote);
+    toast({ status: 'warning', title: 'Two minutes left', description: 'Karma will start wrapping up.', isClosable: true });
+  });
+
   useEffect(() => {
     if (!isLive || !session) return undefined;
     const endAt = Date.now() + session.maxMinutes * 60 * 1000;
+    let warned = false;
     const timer = setInterval(() => {
       const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       setSecondsLeft(left);
+      if (left <= LOW_TIME_SECONDS && !warned) {
+        warned = true;
+        onLowTime();
+      }
       if (left === 0) {
         clearInterval(timer);
         onTimeUp();
       }
     }, 1000);
+    return () => clearInterval(timer);
+  }, [isLive, session]);
+
+  // keep a copy of the call in the browser, so a reload or a crash doesn't lose it.
+  const onSave = useEffectEvent(() => snapshot());
+
+  useEffect(() => {
+    if (!isLive || !session) return undefined;
+    const timer = setInterval(() => onSave(), SAVE_EVERY_MS);
     return () => clearInterval(timer);
   }, [isLive, session]);
 
@@ -504,10 +598,10 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
     }
     endedRef.current = true;
     const { transcript, durationSeconds } = collectTranscript();
-    const path = `/api/interviews/${session.interviewId}`;
+    const { interviewId } = session;
     const request = transcript.length
-      ? api(`${path}/complete`, { method: 'POST', body: { transcript, durationSeconds } })
-      : api(`${path}/fail`, { method: 'POST', body: { reason: 'left_page' } });
+      ? completeInterview({ interviewId, transcript, durationSeconds })
+      : api(`/api/interviews/${interviewId}/fail`, { method: 'POST', body: { reason: 'left_page' } });
     request.catch(() => {});
   });
 
@@ -554,7 +648,7 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
   const showCoding = phase === 'coding' && isLive;
 
   return (
-    <Box minH="100vh" bg="gray.950" sx={{ fontFamily: "'DM Sans', sans-serif" }}>
+    <Box minH="100vh" sx={{ fontFamily: "'DM Sans', sans-serif" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&family=JetBrains+Mono:wght@400;500&display=swap');
 
@@ -583,18 +677,18 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
 
       {showCoding && isBank ? (
         // ── Bank quant round: question + hints on the left, Karma on the right ──
-        <Box p={6}>
+        <Box p={6} pb={{ base: '110px', lg: 6 }}>
           <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={5} maxW="1100px" mx="auto">
             <VStack align="stretch" spacing={4}>
               <HStack>
                 <Badge
-                  bg="rgba(251,191,36,0.1)" color="amber.400"
+                  bg="rgba(251,191,36,0.1)" color="amber.700"
                   border="1px solid" borderColor="rgba(251,191,36,0.2)"
                   borderRadius="full" px={3} py={1} fontSize="xs"
                 >
                   {problem.difficulty}
                 </Badge>
-                <Text color="amber.300" fontSize="lg"
+                <Text color="amber.700" fontSize="lg"
                   sx={{ fontFamily: "'DM Serif Display', serif" }}>
                   {problem.title}
                 </Text>
@@ -659,25 +753,25 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
                   <Text fontSize="xs" color="red.400">{error}</Text>
                 </Box>
               )}
-              <LiveControls onEnd={handleEnd} muted={muted} onToggleMute={() => setMuted(m => !m)} />
+              <CallBar secondsLeft={clockSeconds} onEnd={handleEnd} muted={muted} onToggleMute={toggleMute} />
             </VStack>
           </SimpleGrid>
         </Box>
       ) : showCoding ? (
         // ── Coding round: problem + editor on the left, Karma on the right ──────
-        <Box p={6}>
+        <Box p={6} pb={{ base: '110px', lg: 6 }}>
           <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={5} maxW="1100px" mx="auto">
             {/* left: the problem and the code editor */}
             <VStack align="stretch" spacing={4}>
               <HStack>
                 <Badge
-                  bg="rgba(251,191,36,0.1)" color="amber.400"
+                  bg="rgba(251,191,36,0.1)" color="amber.700"
                   border="1px solid" borderColor="rgba(251,191,36,0.2)"
                   borderRadius="full" px={3} py={1} fontSize="xs"
                 >
                   {problem.difficulty}
                 </Badge>
-                <Text color="amber.300" fontSize="lg"
+                <Text color="amber.700" fontSize="lg"
                   sx={{ fontFamily: "'DM Serif Display', serif" }}>
                   {problem.title}
                 </Text>
@@ -768,7 +862,7 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
                   <Text fontSize="xs" color="red.400">{error}</Text>
                 </Box>
               )}
-              <LiveControls onEnd={handleEnd} muted={muted} onToggleMute={() => setMuted(m => !m)} />
+              <CallBar secondsLeft={clockSeconds} onEnd={handleEnd} muted={muted} onToggleMute={toggleMute} />
             </VStack>
           </SimpleGrid>
         </Box>
@@ -777,9 +871,9 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
         <Box minH="100vh" display="flex" alignItems="center" justifyContent="center" p={6}>
           <Box w="full" maxW="400px">
             <VStack spacing={0} mb={8} align="center">
-              <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.400"
+              <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.700"
                 textTransform="uppercase">Live Interview</Text>
-              <Text fontSize="xl" color="amber.300" mt={1}
+              <Text fontSize="xl" color="amber.700" mt={1}
                 sx={{ fontFamily: "'DM Serif Display', serif" }}>
                 {atsData.resume?.name}
               </Text>
@@ -824,8 +918,22 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
               </Box>
             )}
 
+            {running && (
+              <Box bg="#fffbeb" border="1px solid" borderColor="#fde68a" borderRadius="xl" px={4} py={3} mb={4}>
+                <Text fontSize="sm" color="#92400e" mb={3}>
+                  {running.saved
+                    ? 'Your last interview was cut off. We kept what you said, so you can still get its report.'
+                    : 'Your last interview is still open. End it to start a new one.'}
+                </Text>
+                <Button size="sm" onClick={resolveRunning} isLoading={resolving}>
+                  {running.saved ? 'Get my report' : 'End it and start a new one'}
+                </Button>
+              </Box>
+            )}
+
             {!isLive && !isConnecting ? (
               <>
+                <MicCheck />
                 <Button
                   onClick={handleStart}
                   w="full"
@@ -844,16 +952,22 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
                 <Text fontSize="xs" color="gray.500" textAlign="center" mt={3}>
                   {mode === 'byok'
                     ? 'Runs on your own Gemini key, so no credit is used.'
-                    : 'Starting uses 1 interview credit.'}{' '}
+                    : `Uses 1 of your ${user.credits} ${user.credits === 1 ? 'credit' : 'credits'}.`}{' '}
+                  {user.interviewMinutes && `Up to ${user.interviewMinutes[mode]} minutes. `}
                   Allow the microphone when asked, and use headphones if you can. The interview ends by itself when the time is up.
                 </Text>
+                {!isBank && (
+                  <Text display={{ base: 'block', md: 'none' }} fontSize="xs" color="gray.500" textAlign="center" mt={2}>
+                    There is a short coding round: it works best with a keyboard.
+                  </Text>
+                )}
               </>
             ) : isConnecting ? (
               <Button w="full" bg="gray.800" color="gray.500" size="lg" borderRadius="xl" isDisabled>
                 <Spinner size="xs" mr={2} /> Connecting…
               </Button>
             ) : (
-              <LiveControls onEnd={handleEnd} muted={muted} onToggleMute={() => setMuted(m => !m)} />
+              <LiveControls onEnd={handleEnd} muted={muted} onToggleMute={toggleMute} />
             )}
 
             {isLive && (

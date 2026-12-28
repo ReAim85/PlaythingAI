@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
-import { Badge, Box, Flex, Grid, HStack, Spinner, Text, VStack } from '@chakra-ui/react';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { Badge, Box, Flex, Grid, HStack, Spinner, Text, VStack, useToast } from '@chakra-ui/react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatDate } from '../lib/format';
+import { completeInterview, savedInterviews } from '../lib/savedInterviews';
 import { C, SERIF } from '../lib/theme';
 import { AppPage, Card, PageTitle, PrimaryButton, SectionLabel, TextLink } from '../components/layout';
 
@@ -24,6 +25,42 @@ function ListState({ items, error, empty }) {
   if (!items) return <Spinner size="sm" color={C.navy} />;
   if (!items.length) return <Text fontSize="sm" color={C.muted}>{empty}</Text>;
   return null;
+}
+
+// Interviews cut off by a reload, a crash or an expired login: their transcript is still in this browser.
+function UnfinishedInterviews({ userId }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [items] = useState(() => savedInterviews(userId));
+  const [busyId, setBusyId] = useState(null);
+
+  const finish = async (item) => {
+    setBusyId(item.interviewId);
+    try {
+      await completeInterview(item);
+    } catch (err) {
+      toast({ status: 'warning', title: "We couldn't write the report yet", description: err.message, isClosable: true });
+      if (!err.status) { // offline: stay here, the copy is safe
+        setBusyId(null);
+        return;
+      }
+    }
+    navigate(`/app/interviews/${item.interviewId}`);
+  };
+
+  return items.map((item) => (
+    <Card key={item.interviewId} mb={4} bg="#fffbeb" borderColor="#fde68a">
+      <Flex align="center" justify="space-between" gap={4} wrap="wrap">
+        <Text fontSize="sm" color="#92400e">
+          Your interview for <b>{item.jobTitle || 'your role'}</b> was cut off, but we kept what you said.
+        </Text>
+        <PrimaryButton size="sm" onClick={() => finish(item)} isLoading={busyId === item.interviewId}
+          loadingText="Writing your report" isDisabled={Boolean(busyId)}>
+          Finish your interview report
+        </PrimaryButton>
+      </Flex>
+    </Card>
+  ));
 }
 
 export default function Dashboard() {
@@ -63,6 +100,8 @@ export default function Dashboard() {
       <PageTitle eyebrow="Dashboard" title={firstName ? `Welcome back, ${firstName}` : 'Welcome back'}>
         Upload a resume, check it against a job description, then practise a live voice interview with Karma.
       </PageTitle>
+
+      <UnfinishedInterviews userId={user.id} />
 
       <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} gap={4} mb={8}>
         <Card>

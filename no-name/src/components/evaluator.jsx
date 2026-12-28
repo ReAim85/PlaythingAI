@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, VStack, HStack, Text, Button, Spinner } from '@chakra-ui/react';
-import { api } from '../lib/api';
+import { completeInterview } from '../lib/savedInterviews';
 import { downloadReportPdf } from '../lib/report';
 import InterviewReport from './interviewReport';
 
@@ -16,7 +16,7 @@ export default function Evaluator({ interviewId, transcript, durationSeconds, at
 
   useEffect(() => {
     let cancelled = false;
-    api(`/api/interviews/${interviewId}/complete`, { method: 'POST', body: { transcript, durationSeconds } })
+    completeInterview({ interviewId, transcript, durationSeconds })
       .then((data) => {
         if (cancelled) return;
         if (data.interview?.evaluation) setInterview(data.interview);
@@ -53,16 +53,16 @@ export default function Evaluator({ interviewId, transcript, durationSeconds, at
   };
 
   return (
-    <Box minH="100vh" bg="gray.950" p={6} sx={{ fontFamily: "'DM Sans', sans-serif" }}>
+    <Box minH="100vh" p={6} sx={{ fontFamily: "'DM Sans', sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap');`}</style>
 
       <Box maxW="680px" mx="auto">
         {/* Header */}
         <VStack spacing={1} align="flex-start" mb={8}>
-          <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.400" textTransform="uppercase">
+          <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.700" textTransform="uppercase">
             Interview Complete
           </Text>
-          <Text fontSize="3xl" color="amber.300" sx={{ fontFamily: "'DM Serif Display', serif" }}>
+          <Text fontSize="3xl" color="amber.700" sx={{ fontFamily: "'DM Serif Display', serif" }}>
             Evaluation Report
           </Text>
           {atsData.resume?.name && (
@@ -74,7 +74,7 @@ export default function Evaluator({ interviewId, transcript, durationSeconds, at
           <Box textAlign="center" py={20}>
             <VStack spacing={4}>
               <Spinner size="xl" color="amber.400" thickness="3px" />
-              <Text color="gray.500" fontSize="sm">Evaluating your interview…</Text>
+              <Text color="gray.500" fontSize="sm">Writing your report (about 20 seconds)…</Text>
               <Text color="gray.700" fontSize="xs">Analysing responses against the job description</Text>
             </VStack>
           </Box>
