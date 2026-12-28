@@ -10,10 +10,11 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
 | 2 | Failsafe watchdog + memory-capped command wrapper | done |
 | 3 | Server deps: pg, helmet, express-rate-limit, zod; vitest + supertest as dev deps; `npm audit fix` (9 -> 0); axios removed | done |
 | 4 | Server foundation: config.js, db/index.js, db/migrate.js (checksums), 001_init.sql, lib/errors.js, app.js wiring, server.js, test harness (throwaway Postgres), shared lib/{tokens,passwords,users,credits,rateLimits}.js, middleware/auth.js (commits 5e6ab4b..83dcdde) | done |
-| 5 | Plan review with /autoplan | in progress |
+| 5 | Plan review with /autoplan (REVIEW.md; ordered changes at the end of PLAN.md) | done |
 | 6 | Server: auth, account, sessions, email, security (agent A) + rate-limit fixes for shared IPs + cleanup job: 52 tests (dc310d2) | done |
 | 7 | Server: billing (Razorpay), credits, BYOK, interviews, resume hardening (agent B) + refund loophole closed (90 s window, max 3/day), 2 MB body limit, key-check limit: 143 server tests | done |
-| 8 | Frontend: router, auth pages, dashboard, pricing/checkout, settings, history, legal pages (agent C) | in progress |
+| 8 | Frontend: router, auth pages, dashboard, pricing/checkout, settings, history, legal pages (agent C): 40 frontend tests, lint and build pass, committed | done |
+| 8b | Apply the review's MUST code items (server: 1, 4, 14; frontend: 6, 7, 10-13, 16, 17, 20; docs: 18, 19) | in progress |
 | 9 | Integration: full test suites, frontend build, fix what breaks | todo |
 | 10 | Docs: README (01:46), deploy guide (DEPLOY.md written 01:30), env reference, MORNING_REPORT.md | in progress |
 | 10b | Running it: admin stats endpoint, one log line per request, daily cap on interviews on the server's key, one free credit per inbox, 10-minute default (148 server tests) | done |
@@ -51,3 +52,5 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
   without compression stop at 15, so 20-minute interviews would have been cut off mid-way after the credit was spent.
   Default is now 10 minutes (`INTERVIEW_MAX_MINUTES`), which also cuts the cost a lot; asked agent C to end and score
   the interview on `goAway` or an unexpected close, and to show the new 503 `daily_limit_reached` message.
+- 02:32 and 02:59 the failsafe restarted Claude, but the 5-hour usage limit was hit (reset 03:10), so nothing ran until 03:27.
+- 03:27 restarted. Frontend checked (40 tests, lint, build) and committed; `useGeminiLive1.js` restored (unused, but not ours to delete).
