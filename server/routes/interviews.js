@@ -9,7 +9,7 @@ import { query, tx } from "../db/index.js";
 import { cerebrasChat } from "../lib/cerebras.js";
 import { changeCredits } from "../lib/credits.js";
 import { decryptSecret } from "../lib/crypto.js";
-import { AppError, badRequest, conflict, notFound, paymentRequired, validate } from "../lib/errors.js";
+import { AppError, badRequest, conflict, notFound, paymentRequired, unavailable, validate } from "../lib/errors.js";
 import { createLiveToken } from "../lib/gemini.js";
 import { limiter } from "../lib/rateLimits.js";
 import { loadPublicUser } from "../lib/users.js";
@@ -95,6 +95,20 @@ router.post(
           key = decryptSecret({ ciphertext: rows[0].ciphertext, iv: rows[0].iv, authTag: rows[0].auth_tag });
         } catch {
           throw badRequest("Your saved Gemini key can't be read any more. Please enter it again in Settings.", "no_gemini_key");
+        }
+      }
+
+      // Caps the server's daily Gemini bill. Starts at the same moment can overshoot it by one or two; that's fine.
+      if (mode === "credit" && config.creditInterviewsPerDay > 0) {
+        const { rows: today } = await client.query(
+          `SELECT count(*)::int AS n FROM interviews
+            WHERE mode = 'credit' AND NOT credit_refunded AND started_at > now() - interval '24 hours'`,
+        );
+        if (today[0].n >= config.creditInterviewsPerDay) {
+          throw unavailable(
+            "Interviews on credits are paused for now: we've reached today's limit. Your credits are safe. You can still practice with your own Gemini key (Settings), or try again later.",
+            "daily_limit_reached",
+          );
         }
       }
 

@@ -205,6 +205,32 @@ describe("POST /api/interviews", () => {
     }
   });
 
+  it("pauses credit interviews at the daily limit, keeps own-key ones and spends nothing", async () => {
+    const before = config.creditInterviewsPerDay;
+    config.creditInterviewsPerDay = 2;
+    try {
+      const other = await setup();
+      await query(
+        `INSERT INTO interviews (user_id, mode, status, credit_refunded) VALUES
+           ($1, 'credit', 'completed', false), ($1, 'credit', 'failed', true)`,
+        [other.user.id],
+      );
+      const s = await setup({ credits: 2 });
+      expect((await start(s)).status).toBe(201); // 1 counted + this one = 2 (the refunded one doesn't count)
+      await query("UPDATE interviews SET status = 'completed' WHERE user_id = $1", [s.user.id]);
+
+      const res = await start(s);
+      expect(res.status).toBe(503);
+      expect(res.body).toMatchObject({ success: false, code: "daily_limit_reached" });
+      expect(await balance(s.user.id)).toBe(1);
+
+      await saveGeminiKey(s.user.id);
+      expect((await start(s, "byok")).status).toBe(201);
+    } finally {
+      config.creditInterviewsPerDay = before;
+    }
+  });
+
   it("allows 15 starts a day per user", async () => {
     setRateLimitsInTests(true);
     const s = await setup();

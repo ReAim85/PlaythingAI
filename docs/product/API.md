@@ -81,6 +81,8 @@ Rules for `POST /api/interviews`:
 - `mode: "credit"` spends 1 credit in the same transaction that creates the interview; 402 `no_credits` when the
   balance is 0.
 - `mode: "byok"` needs a saved Gemini key (400 `no_gemini_key`); it spends nothing.
+- 503 `daily_limit_reached` (nothing spent) when `CREDIT_INTERVIEWS_PER_DAY` credit interviews (default 100, across all
+  users, refunded ones not counted) started in the last 24 hours. Own-key interviews aren't limited by it.
 - 409 `interview_in_progress` when the user already has a `started` interview less than `INTERVIEW_MAX_MINUTES` + 5
   minutes old.
 - The token is a Gemini Live ephemeral token: 1 use, new sessions only within 60 s, expires after `INTERVIEW_MAX_MINUTES`

@@ -49,6 +49,8 @@ const schema = z.object({
   // Product rules.
   FREE_CREDITS_ON_VERIFY: int(1),
   INTERVIEW_MAX_MINUTES: int(20),
+  // Most credit interviews (on the server's Gemini key) started in any 24 hours, across all users. 0 = no limit.
+  CREDIT_INTERVIEWS_PER_DAY: int(100),
   SESSION_DAYS: int(30),
 });
 
@@ -91,6 +93,7 @@ function load() {
     email: { resendApiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM },
     freeCreditsOnVerify: env.FREE_CREDITS_ON_VERIFY,
     interviewMaxMinutes: env.INTERVIEW_MAX_MINUTES,
+    creditInterviewsPerDay: env.CREDIT_INTERVIEWS_PER_DAY,
     sessionDays: env.SESSION_DAYS,
   };
 }

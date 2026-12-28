@@ -83,6 +83,9 @@ printed in the server log instead.)
   `GET /api/admin/stats` with your session token shows sign-ups, active users, interviews (credit / own key / failed),
   analyses, revenue for 24 hours and 30 days, and unused credits.
 - **Spend:** watch Gemini billing against `creditInterviews24h` in the stats (interviews on your key).
+  `CREDIT_INTERVIEWS_PER_DAY` (default 100) caps how many run on your key in any 24 hours; past it, users see
+  "paused for now" and can still use their own key. Set it from your budget: limit = daily budget / cost of one
+  interview (measure that in staging first, see the checklist).
   If costs run high, lower `INTERVIEW_MAX_MINUTES` or raise prices in `server/config/pricing.js`.
 - **Give someone credits** (support, apologies): one transaction, so the ledger and the balance stay in step:
   ```sql
