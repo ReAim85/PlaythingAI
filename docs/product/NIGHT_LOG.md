@@ -15,7 +15,8 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
 | 7 | Server: billing (Razorpay), credits, BYOK, interviews, resume hardening (agent B) + refund loophole closed (90 s window, max 3/day), 2 MB body limit, key-check limit: 143 server tests | done |
 | 8 | Frontend: router, auth pages, dashboard, pricing/checkout, settings, history, legal pages (agent C) | in progress |
 | 9 | Integration: full test suites, frontend build, fix what breaks | todo |
-| 10 | Docs: README, deploy guide (DEPLOY.md written 01:30), env reference, MORNING_REPORT.md | in progress |
+| 10 | Docs: README (01:46), deploy guide (DEPLOY.md written 01:30), env reference, MORNING_REPORT.md | in progress |
+| 10b | Running it: admin stats endpoint, one log line per request, daily cap on interviews on the server's key (146 server tests) | done |
 | 11 | Commit + push `product`, open a draft PR | todo |
 
 ## Decisions
@@ -31,10 +32,16 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
   and `order.paid`.
 - Resend (or skip verification emails for now): API key + verified sender domain.
 - Generate `ENCRYPTION_KEY` once (`openssl rand -base64 32`) and back it up.
-- Check Gemini Live pricing against Rs 10 per 20-minute interview.
+- **Measure the real cost of one interview before taking payments** (staging checklist in DEPLOY.md). Google's docs
+  say the Live API bills every turn for the whole conversation so far; my rough estimate is Rs 50-100 for 20 minutes,
+  far above Rs 10. Then set prices, `INTERVIEW_MAX_MINUTES` and `CREDIT_INTERVIEWS_PER_DAY` (default 100).
 
 ## Timeline
 - 01:08 started. 01:09 a message "what are you doing rn?" arrived; not answered (owner's rule: no replies before 07:00).
 - 01:21 foundation committed; agents A (server auth), B (server billing/interviews/BYOK/resume), C (frontend), R (autoplan review) started.
 - 01:41 accounts done and committed (52 server tests). Login limits count only failures (shared college/mobile IPs).
 - 01:45 payments, BYOK, interviews and resume done and committed (143 server tests). Fixed: a refund loophole (talk 5 min, call /fail, get the credit back), the JSON body limit below the max transcript, unlimited key checks.
+- 01:46 README rebuilt. 01:49 admin stats (`GET /api/admin/stats`) and request logging. 01:52 found that Gemini Live
+  re-bills the whole conversation each turn: Rs 10 per 20-minute interview likely loses money. Kept the price (owner's
+  call), added `CREDIT_INTERVIEWS_PER_DAY` so the daily bill on the server's key has a ceiling, and a staging step to
+  measure the real cost.
