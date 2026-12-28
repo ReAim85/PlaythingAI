@@ -86,7 +86,7 @@ Rules for `POST /api/interviews`:
 - 409 `interview_in_progress` when the user already has a `started` interview less than `INTERVIEW_MAX_MINUTES` + 5
   minutes old.
 - The token is a Gemini Live ephemeral token: 1 use, new sessions only within 60 s, expires after `INTERVIEW_MAX_MINUTES`
-  (default 20) + 5 minutes, locked to the Live model. Minted with the user's key for `byok`, the server's key otherwise.
+  (default 10) + 5 minutes, locked to the Live model. Minted with the user's key for `byok`, the server's key otherwise.
 
 `POST /api/interviews/:id/fail` refunds the credit once, only for a `credit` interview still `started`, within 90
 seconds of its start, with no transcript saved, and at most 3 refunds per user per 24 hours (so a failed connection

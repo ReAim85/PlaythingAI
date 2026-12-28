@@ -160,7 +160,7 @@ router.post(
 
 const SCORE_KEYS = ["technical_knowledge", "jd_relevance", "domain_expertise", "soft_skills", "accomplishments"];
 const HIRING_SIGNALS = ["strong_yes", "yes", "maybe", "no", "strong_no"];
-// Far longer than a 20-minute interview; keeps an oversized transcript from being sent to Cerebras.
+// Far longer than any interview; keeps an oversized transcript from being sent to Cerebras.
 const MAX_PROMPT_TRANSCRIPT_CHARS = 100_000;
 
 const EVALUATION_SYSTEM_PROMPT = `You are an expert hiring manager and interview evaluator.

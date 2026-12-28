@@ -68,15 +68,17 @@ printed in the server log instead.)
 - [ ] Save a Gemini key in Settings: only the last 4 characters show; start a BYOK interview: credits don't change.
 - [ ] Forgot password: the email arrives, the new password works, the old session is logged out.
 - [ ] Export my data, then delete the account: you can't log in again.
-- [ ] Talk past 20 minutes: the browser ends the interview. (Also check whether Gemini itself cuts the session when
-      the token expires: if not, a modified browser could keep talking on your key until Gemini's own session limit.)
+- [ ] Talk until the timer runs out (10 minutes): the browser ends the interview and shows the report. Gemini closes
+      every Live connection after about 10 minutes (it sends `goAway` first); the browser treats that the same way.
+      Also check whether Gemini cuts the session when the token expires (15 minutes): if not, a modified browser could
+      keep talking on your key until Gemini's own limit.
 - [ ] The interviewer still follows the resume and job description: the token locks only the model, and the
       system prompt is sent by the browser. If Alex ignores the resume, check `lockAdditionalFields` in
       `server/lib/gemini.js`.
 - [ ] From another website's console, `fetch("<api>/api/auth/me")`: the browser blocks it (CORS).
 - [ ] **Measure what one interview costs you.** Gemini Live bills every turn for the whole conversation so far (Google's
-      Live API best-practices page), so a 20-minute interview costs much more than 20 x the per-minute rate. Run three
-      credit interviews (about 5, 10 and 20 minutes) on a fresh key, read the cost in Google AI Studio / Cloud billing
+      Live API best-practices page), so a 10-minute interview costs much more than 10 x the per-minute rate. Run three
+      credit interviews (about 3, 6 and 10 minutes) on a fresh key, read the cost in Google AI Studio / Cloud billing
       the next day, and set prices (`server/config/pricing.js`), `INTERVIEW_MAX_MINUTES` and
       `CREDIT_INTERVIEWS_PER_DAY` from it before taking real payments.
 

@@ -27,7 +27,7 @@ Resume upload (PDF or image, checked by content, never written to disk)
 [ATS score]  Heuristic score + Cerebras check: 100 points; below 65 a fixer suggests improvements
         |
 [Interview]  Gemini Live voice interview with "Alex": the browser connects straight to Gemini with a short-lived,
-             single-use token from the server (1 credit, or free with your own key), max 20 minutes
+             single-use token from the server (1 credit, or free with your own key), max 10 minutes
         |
 [Report]     The transcript is scored on the server (Cerebras) on 5 dimensions; saved to your history
 ```
