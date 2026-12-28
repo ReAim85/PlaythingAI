@@ -77,7 +77,7 @@ printed in the server log instead.)
 - [ ] Reload the page in the middle of an interview: the dashboard offers "Finish your interview report".
 - [ ] Pay, then close the tab before it returns: the credits still arrive (webhook).
 - [ ] Delete an account that used its free interview, sign up again with the same email: verified, but 0 credits.
-- [ ] Mute during a call: Karma stops hearing you; unmute: she hears you again.
+- [ ] Mute during a call: Karma stops hearing you; unmute: the conversation goes on.
 - [ ] Do one full interview on an Android phone over mobile data, and one payment with a UPI app.
 - [ ] The browser console shows no Content-Security-Policy errors during an interview and a payment.
 - [ ] Buy a pack, then talk until the timer runs out (10 minutes; the free interview stops at 5): the browser ends the interview and shows the report. Gemini closes

@@ -14,11 +14,11 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
 | 6 | Server: auth, account, sessions, email, security (agent A) + rate-limit fixes for shared IPs + cleanup job: 52 tests (dc310d2) | done |
 | 7 | Server: billing (Razorpay), credits, BYOK, interviews, resume hardening (agent B) + refund loophole closed (90 s window, max 3/day), 2 MB body limit, key-check limit: 143 server tests | done |
 | 8 | Frontend: router, auth pages, dashboard, pricing/checkout, settings, history, legal pages (agent C): 40 frontend tests, lint and build pass, committed | done |
-| 8b | Apply the review's MUST code items (server: 1, 4, 14; frontend: 6, 7, 10-13, 16, 17, 20; docs: 18, 19) | in progress |
-| 9 | Integration: full test suites, frontend build, fix what breaks | todo |
-| 10 | Docs: README (01:46), deploy guide (DEPLOY.md written 01:30), env reference, MORNING_REPORT.md | in progress |
+| 8b | Apply the review's MUST code items (server: 1, 4, 14; frontend: 6, 7, 10-13, 16, 17, 20; docs: 18, 19): 153 server tests, 47 frontend tests | done |
+| 9 | Integration: full test suites, lint, build, `server.js` started in production mode, npm audit clean | done |
+| 10 | Docs: README (01:46), deploy guide (DEPLOY.md written 01:30), env reference, MORNING_REPORT.md | done |
 | 10b | Running it: admin stats endpoint, one log line per request, daily cap on interviews on the server's key, one free credit per inbox, 10-minute default (148 server tests) | done |
-| 11 | Commit + push `product`, open a draft PR | todo |
+| 11 | Commit + push `product`, open a draft PR | done |
 
 ## Decisions
 - Bearer tokens (not cookies): frontend (Vercel) and API (Railway) are on different sites, so cookies would be
@@ -54,3 +54,6 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
   the interview on `goAway` or an unexpected close, and to show the new 503 `daily_limit_reached` message.
 - 02:32 and 02:59 the failsafe restarted Claude, but the 5-hour usage limit was hit (reset 03:10), so nothing ran until 03:27.
 - 03:27 restarted. Frontend checked (40 tests, lint, build) and committed; `useGeminiLive1.js` restored (unused, but not ours to delete).
+- 03:28-03:40 review items applied (server, interview page, payments, sign-up, landing page, docs). Also fixed on the way: an interview cut
+  off by a reload could not be scored later; request logs showed half the path; 300 requests/15 min was too few for a
+  college on one IP (now 1000).
