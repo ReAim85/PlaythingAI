@@ -16,7 +16,7 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
 | 8 | Frontend: router, auth pages, dashboard, pricing/checkout, settings, history, legal pages (agent C) | in progress |
 | 9 | Integration: full test suites, frontend build, fix what breaks | todo |
 | 10 | Docs: README (01:46), deploy guide (DEPLOY.md written 01:30), env reference, MORNING_REPORT.md | in progress |
-| 10b | Running it: admin stats endpoint, one log line per request, daily cap on interviews on the server's key (146 server tests) | done |
+| 10b | Running it: admin stats endpoint, one log line per request, daily cap on interviews on the server's key, one free credit per inbox, 10-minute default (148 server tests) | done |
 | 11 | Commit + push `product`, open a draft PR | todo |
 
 ## Decisions
@@ -45,3 +45,9 @@ Failsafe: `~/.playthingai-night/` (watchdog timer restarts Claude from this file
   re-bills the whole conversation each turn: Rs 10 per 20-minute interview likely loses money. Kept the price (owner's
   call), added `CREDIT_INTERVIEWS_PER_DAY` so the daily bill on the server's key has a ceiling, and a staging step to
   measure the real cost.
+- 01:54 free credit limited to one per inbox (a hash of the normalized email that outlives the account): deleting the
+  account and signing up again, or name+1@gmail.com, no longer gets another free interview.
+- 01:57 Gemini Live closes every connection after about 10 minutes (it sends `goAway` first), and audio sessions
+  without compression stop at 15, so 20-minute interviews would have been cut off mid-way after the credit was spent.
+  Default is now 10 minutes (`INTERVIEW_MAX_MINUTES`), which also cuts the cost a lot; asked agent C to end and score
+  the interview on `goAway` or an unexpected close, and to show the new 503 `daily_limit_reached` message.
