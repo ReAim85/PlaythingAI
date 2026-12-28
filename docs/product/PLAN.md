@@ -2,8 +2,8 @@
 
 ## Goal
 Turn PlaythingAI (upload a resume, get an ATS score against a job description, then a live AI voice interview with
-"Alex", then a scored report) into a product about **200 people use every day** and pay for, without the owner
-watching it. Launch market: India (students, freshers, bank PO/clerk aspirants, early-career engineers).
+"Karma", then a scored report) into a product about **200 people use every day** and pay for, without the owner
+watching it. Launch market: India (students, freshers, bank PO aspirants, early-career engineers).
 
 **Success looks like:** a stranger can sign up, get one free interview, buy more with UPI or card for about Rs 10 each
 (or use their own Gemini key for free), and come back to their past reports. Nobody can run interviews on the owner's
@@ -35,8 +35,8 @@ Gemini key without paying, and a database leak exposes no passwords, sessions or
    AES-256-GCM, never sent back (only the last 4 characters). BYOK interviews cost no credits; resume parsing also uses
    the user's key when it's set.
 4. **Interviews as records:** starting an interview creates a row, spends the credit, and mints a Gemini Live ephemeral
-   token (1 use, 60 s to connect, model locked, expires after the 20-minute cap + 5). Ending it saves the transcript and
-   the server-side evaluation. A credit comes back automatically if the session never connected. History and report
+   token (1 use, 60 s to connect, model locked, expires 2 minutes after the 10-minute cap). Ending it saves the transcript and
+   the server-side evaluation. A credit comes back when the browser reports a failed call within 90 s (once a week). History and report
    pages.
 5. **Security:** helmet headers, CORS allowlist, rate limits (per IP, and per user on anything that costs money),
    magic-byte upload checks, in-memory uploads (no resume ever touches disk), input validation (zod), generic 5xx errors,
@@ -54,8 +54,9 @@ Google sign-in, an admin UI (admins use SQL for now), coupons, teams or colleges
 storing the resume file itself.
 
 ## Unit economics (check before launch)
-Rs 10 must cover a Gemini Live audio session plus parsing and evaluation. Live audio is billed per second in and out;
-a 20-minute cap bounds the worst case. **Before going live, check current Gemini Live pricing for the model in
+Rs 10 must cover a Gemini Live audio session plus parsing and evaluation. Live audio is billed per second in and out,
+and every turn is billed for the whole conversation so far, so cost grows faster than length (estimate: Rs 25-35 for 10
+minutes). A 10-minute cap (5 for the free interview) and a daily limit bound the worst case. **Before going live, check current Gemini Live pricing for the model in
 `GEMINI_LIVE_MODEL` and adjust `server/config/pricing.js` or `INTERVIEW_MAX_MINUTES`.** BYOK users cost only parsing and
 evaluation (cheap). The free credit is one capped session per verified email.
 
@@ -87,10 +88,10 @@ Postgres.
 ## Risks
 | Risk | Mitigation |
 |---|---|
-| Gemini cost per interview above the price | 20-minute cap, free credit only after verification, pricing in one config file, BYOK |
+| Gemini cost per interview above the price | 10-minute cap, daily limit on credit interviews, free credit only after verification, pricing in one config file, BYOK |
 | Bearer token in localStorage stolen by XSS | React escaping, no raw HTML, strict CSP; move to an httpOnly cookie once the API is on the same site (custom domain) |
 | Payment captured but the browser closed before `/verify` | Razorpay webhook credits the same order idempotently |
-| Credit spent but the interview never connected | Automatic refund within 5 minutes if no transcript was saved |
+| Credit spent but the interview never connected | Refund through `/fail` within 90 s, at most once a week; stale interviews become `abandoned` without a refund |
 | Fake signups for free interviews | Free credit only after email verification; signup rate limit |
 | Lost `ENCRYPTION_KEY` | Documented: back it up; users can re-enter their key |
 | Gemini Live preview model renamed | Model names in env (`GEMINI_LIVE_MODEL`, `GEMINI_PARSE_MODEL`), returned to the client with the token |
@@ -104,6 +105,10 @@ Postgres.
    morning report.
 
 ## Review changes
+> Status, 29 Dec 2026: the [server], [frontend] and [docs] MUST items are done. Differences: item 1 kept the names
+> `CREDIT_INTERVIEWS_PER_DAY` and `daily_limit_reached`; item 13 keeps the practice pages light; item 18 uses the admin
+> stats endpoint for the daily numbers. The [ops] items (3, 8, 9, 15) need the owner. LATER 25 is done too.
+
 From the /autoplan review on 29 Dec 2026 (findings and reasons: `docs/product/REVIEW.md`). Ordered by importance. **MUST** =
 before launch, **LATER** = after launch. Each item is sized for under an hour.
 

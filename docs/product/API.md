@@ -11,11 +11,15 @@ the frontend: `import.meta.env.VITE_BE_URL`. All bodies are JSON unless marked m
   with a fitting HTTP status. 5xx messages never include internal details (stack, provider error text, SQL).
   Codes used: `validation_error` (400), `unauthorized` (401), `email_not_verified` (403), `forbidden` (403),
   `not_found` (404), `conflict` (409), `no_credits` (402), `no_gemini_key` (400), `invalid_gemini_key` (400),
-  `payments_disabled` (503), `rate_limited` (429), `interview_in_progress` (409), `server_error` (500).
+  `payments_disabled` (503), `daily_limit_reached` (503), `rate_limited` (429), `interview_in_progress` (409), `server_error` (500).
 - **User object** (returned by auth and account endpoints):
-  `{ id, email, name, emailVerified, credits, hasGeminiKey, geminiKeyLast4, isAdmin, createdAt }`.
-- **Rate limits** (per IP unless noted): signup 5/hour, login 10/15 min, forgot-password and resend-verification
-  3/hour per account, resume analyze 20/day per user, interview start 15/day per user, everything else 300/15 min.
+  `{ id, email, name, emailVerified, credits, hasGeminiKey, geminiKeyLast4, isAdmin, interviewMinutes, createdAt }`.
+  `interviewMinutes` is `{ credit, byok }`: how long an interview may last in each mode (credit interviews are shorter
+  until the user's first purchase).
+- **Rate limits** (per IP unless noted): signup 20/hour; login 30 failed tries/15 min, and 10 per email; forgot-password
+  10/hour, and 3/hour per email; resend-verification 3/hour per user; saving a Gemini key 10/hour per user; creating an
+  order 20/hour per user; resume analyze 20/day per user; interview start 15/day per user; everything under `/api`
+  1000/15 min (high, because a whole college can share one IP).
 
 ## Public
 | Method | Path | Body | Returns |
@@ -81,16 +85,19 @@ Rules for `POST /api/interviews`:
 - `mode: "credit"` spends 1 credit in the same transaction that creates the interview; 402 `no_credits` when the
   balance is 0.
 - `mode: "byok"` needs a saved Gemini key (400 `no_gemini_key`); it spends nothing.
-- 503 `daily_limit_reached` (nothing spent) when `CREDIT_INTERVIEWS_PER_DAY` credit interviews (default 100, across all
-  users, refunded ones not counted) started in the last 24 hours. Own-key interviews aren't limited by it.
+- 503 `daily_limit_reached` (nothing spent) when `CREDIT_INTERVIEWS_PER_DAY` credit interviews (default 100, 0 = no limit,
+  across all users) started in the last 24 hours. Own-key interviews aren't limited by it.
 - 409 `interview_in_progress` when the user already has a `started` interview less than `INTERVIEW_MAX_MINUTES` + 5
   minutes old.
-- The token is a Gemini Live ephemeral token: 1 use, new sessions only within 60 s, expires after `INTERVIEW_MAX_MINUTES`
-  (default 10) + 5 minutes, locked to the Live model. Minted with the user's key for `byok`, the server's key otherwise.
+- `maxMinutes` is `INTERVIEW_MAX_MINUTES` (default 10, allowed 3 to 14), or `FREE_TRIAL_MAX_MINUTES` (default 5) for a
+  credit interview of a user who has never paid.
+- The token is a Gemini Live ephemeral token: 1 use, new sessions only within 60 s, expires after `maxMinutes` + 2 minutes, locked to the Live model. Minted with the user's key for `byok`, the server's key otherwise.
 
 `POST /api/interviews/:id/fail` refunds the credit once, only for a `credit` interview still `started`, within 90
-seconds of its start, with no transcript saved, and at most 3 refunds per user per 24 hours (so a failed connection
-costs nothing, but "fail" can't be used to get interviews for free). `complete` accepts at most 400 transcript entries of at most 4,000 characters
+seconds of its start, with no transcript saved, and at most once per user per 7 days (the server can't see the Live
+session, so "fail" must not become a way to get free interviews). When no token could be made, `POST /api/interviews`
+returns the credit itself, and that doesn't use up the weekly refund. `complete` also works on an `abandoned`
+interview (a reload mid-call, submitted later) and accepts at most 400 transcript entries of at most 4,000 characters
 each; the evaluation runs on the server (Cerebras), and `overallScore` is the mean of the five scores.
 
 The old endpoints `/api/session/gemini-token` and `/api/interview/evaluate` are removed: they let anyone mint tokens

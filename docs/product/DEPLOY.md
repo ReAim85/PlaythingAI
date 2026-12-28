@@ -14,6 +14,10 @@ and a Vercel preview, with Razorpay **test** keys), then repeat for production.
 | Razorpay | Payments (UPI, cards) | Test mode is free; live needs KYC |
 | Resend | Verification and password-reset emails | Yes, after verifying a sending domain |
 
+**Branches:** production must not deploy from `main`, which holds the Master demo PRs with bugs planted on purpose. Set the
+production branch of both Vercel and the Railway API service to `product` (or a new `prod`). Deploy the API and the
+website together, and roll them back together: the old website calls endpoints this API removed.
+
 ## 2. API on Railway
 1. In the Railway project that runs `playthingai-production`, add a **Postgres** service.
 2. In the API service's variables, reference the Postgres URL: `DATABASE_URL = ${{ Postgres.DATABASE_URL }}`
@@ -22,7 +26,8 @@ and a Vercel preview, with Razorpay **test** keys), then repeat for production.
 3. Set the rest from `server/.env.example`. Required in production (the server refuses to start without them):
    `NODE_ENV=production`, `DATABASE_URL`, `GEMINI_API_KEY`, `CEREBRAS_API_KEY`, `ENCRYPTION_KEY`,
    `FRONTEND_ORIGINS` (your website's exact origin, e.g. `https://playthingai.vercel.app`; comma-separate several).
-   Also set `APP_URL` (the website's base URL, used in email links).
+   Also set `APP_URL` (the website's base URL, used in email links). Interview limits: `INTERVIEW_MAX_MINUTES` (10),
+   `FREE_TRIAL_MAX_MINUTES` (5) and `CREDIT_INTERVIEWS_PER_DAY` (100) have safe defaults.
 4. `ENCRYPTION_KEY`: generate it **once** with `openssl rand -base64 32` and store a copy in your password manager.
    It encrypts the Gemini keys users save; if it's lost or changed, those keys can't be read and users must enter
    them again. Never change it casually.
@@ -44,7 +49,7 @@ and a Vercel preview, with Razorpay **test** keys), then repeat for production.
 ## 4. Razorpay
 1. Dashboard -> Test mode -> API keys: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`.
 2. Webhooks -> add `https://<your-api>/api/billing/webhook`, a secret (`RAZORPAY_WEBHOOK_SECRET`), events
-   `payment.captured` and `order.paid`.
+   `payment.captured` and `order.paid`. Turn on the webhook-failure emails.
 3. Account settings -> Payment capture: keep **automatic capture** on (Razorpay's default). `/api/billing/verify`
    credits a payment from Checkout's signature, which assumes the payment is captured; with manual capture you would
    credit money you haven't collected.
@@ -68,12 +73,19 @@ printed in the server log instead.)
 - [ ] Save a Gemini key in Settings: only the last 4 characters show; start a BYOK interview: credits don't change.
 - [ ] Forgot password: the email arrives, the new password works, the old session is logged out.
 - [ ] Export my data, then delete the account: you can't log in again.
-- [ ] Talk until the timer runs out (10 minutes): the browser ends the interview and shows the report. Gemini closes
+- [ ] Block the microphone and press Start: a message explains it, and no credit is spent.
+- [ ] Reload the page in the middle of an interview: the dashboard offers "Finish your interview report".
+- [ ] Pay, then close the tab before it returns: the credits still arrive (webhook).
+- [ ] Delete an account that used its free interview, sign up again with the same email: verified, but 0 credits.
+- [ ] Mute during a call: Karma stops hearing you; unmute: she hears you again.
+- [ ] Do one full interview on an Android phone over mobile data, and one payment with a UPI app.
+- [ ] The browser console shows no Content-Security-Policy errors during an interview and a payment.
+- [ ] Buy a pack, then talk until the timer runs out (10 minutes; the free interview stops at 5): the browser ends the interview and shows the report. Gemini closes
       every Live connection after about 10 minutes (it sends `goAway` first); the browser treats that the same way.
-      Also check whether Gemini cuts the session when the token expires (15 minutes): if not, a modified browser could
+      Also check whether Gemini cuts the session when the token expires (2 minutes after the limit): if not, a modified browser could
       keep talking on your key until Gemini's own limit.
 - [ ] The interviewer still follows the resume and job description: the token locks only the model, and the
-      system prompt is sent by the browser. If Alex ignores the resume, check `lockAdditionalFields` in
+      system prompt is sent by the browser. If Karma ignores the resume, check `lockAdditionalFields` in
       `server/lib/gemini.js`.
 - [ ] From another website's console, `fetch("<api>/api/auth/me")`: the browser blocks it (CORS).
 - [ ] **Measure what one interview costs you.** Gemini Live bills every turn for the whole conversation so far (Google's
@@ -89,6 +101,15 @@ printed in the server log instead.)
   `UPDATE users SET is_admin = true WHERE lower(email) = lower('you@example.com');`, then
   `GET /api/admin/stats` with your session token shows sign-ups, active users, interviews (credit / own key / failed),
   analyses, revenue for 24 hours and 30 days, and unused credits.
+- **Alerts (nobody is watching):** a free uptime monitor (UptimeRobot, Better Stack) on `GET /health` every 5 minutes;
+  Railway notifications for crashes and failed deploys; Google Cloud budget alerts at 50/90/100% of your monthly
+  Gemini budget; Razorpay's webhook-failure emails.
+- **Payments to check, once a week:** orders still unpaid after an hour. Compare them with the Razorpay dashboard: an
+  order paid there but `created` here means the webhook isn't arriving.
+  ```sql
+  SELECT order_id, amount_paise, created_at FROM payments
+   WHERE status = 'created' AND created_at BETWEEN now() - interval '7 days' AND now() - interval '1 hour';
+  ```
 - **Spend:** watch Gemini billing against `creditInterviews24h` in the stats (interviews on your key).
   `CREDIT_INTERVIEWS_PER_DAY` (default 100) caps how many run on your key in any 24 hours; past it, users see
   "paused for now" and can still use their own key. Set it from your budget: limit = daily budget / cost of one
@@ -103,7 +124,7 @@ printed in the server log instead.)
     SELECT id, 3, 'admin', 'support-ticket-123', credits FROM users WHERE lower(email) = lower('person@example.com');
   COMMIT;
   ```
-- **Changing the database:** add a new file `server/db/migrations/002_<what>.sql`. Never edit an applied migration:
+- **Changing the database:** add a new file `server/db/migrations/004_<what>.sql` (the next number). Never edit an applied migration:
   the server refuses to start if one changed.
 
 ## 8. Local development

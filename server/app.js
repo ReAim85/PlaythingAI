@@ -27,10 +27,11 @@ app.disable("x-powered-by");
 if (!config.isTest) {
   app.use((req, res, next) => {
     const started = process.hrtime.bigint();
+    const { path } = req; // now: inside a router, req.path loses the router's prefix
     res.on("finish", () => {
-      if (req.path === "/health") return;
+      if (path === "/health") return;
       const ms = Number(process.hrtime.bigint() - started) / 1e6;
-      console.log(`[http] ${req.method} ${req.path} ${res.statusCode} ${ms.toFixed(0)}ms`);
+      console.log(`[http] ${req.method} ${path} ${res.statusCode} ${ms.toFixed(0)}ms`);
     });
     next();
   });
@@ -51,11 +52,12 @@ app.use(
 );
 
 // A broad limit per IP for everything; tighter limits live on the routes that cost money or touch passwords.
+// High on purpose: a whole college or mobile carrier can share one IP.
 app.use(
   "/api",
   rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 300,
+    limit: 1000,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     skip: () => config.isTest,

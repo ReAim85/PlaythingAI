@@ -16,12 +16,11 @@ React 19, Vite, Chakra UI v2 and react-router. It talks to the API in `../server
 - `connect-src` allows the API only on `https://*.up.railway.app`. **If the API moves to a custom domain, add that origin
   to `connect-src`** (for example `connect-src 'self' https://api.example.com wss://generativelanguage.googleapis.com ...`),
   otherwise the browser blocks every API call. Keep the Gemini (`generativelanguage.googleapis.com`, https and wss) and
-  Razorpay (`api.razorpay.com`, `lumberjack.razorpay.com`) entries.
+  Razorpay (`https://*.razorpay.com`) entries.
 - The audio worklet (`/recorder-worklet.js`) is loaded under `script-src 'self'`; Razorpay Checkout needs
-  `script-src https://checkout.razorpay.com` and `frame-src https://api.razorpay.com https://checkout.razorpay.com`.
+  `script-src https://checkout.razorpay.com` and `frame-src https://*.razorpay.com`.
 - If the browser console reports a CSP violation (for example from Razorpay Checkout), add the domain it names to the
-  directive it names. If Razorpay keeps adding hosts, `https://*.razorpay.com` in `script-src`, `connect-src` and
-  `frame-src` is the broader fallback.
+  directive it names.
 
 # React + Vite
 

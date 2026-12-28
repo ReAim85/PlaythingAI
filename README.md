@@ -13,7 +13,7 @@
 
 **Plaything.AI** is a full-stack, multi-agent interview preparation platform. It takes a candidate from raw resume upload through to a scored, post-interview evaluation report — entirely driven by AI.
 
-The problem it solves: most interview prep tools give you generic questions from a static bank. Plaything.AI reads *your* resume, scores it against a real job description using ATS logic, identifies the exact gaps recruiters would flag, and then deploys a live AI voice interviewer (Alex) who probes those specific weaknesses. The result is a personalised, end-to-end pipeline that mirrors what actually happens when a recruiter and hiring manager review your application.
+The problem it solves: most interview prep tools give you generic questions from a static bank. Plaything.AI reads *your* resume, scores it against a real job description using ATS logic, identifies the exact gaps recruiters would flag, and then deploys a live AI voice interviewer (Karma) who probes those specific weaknesses. The result is a personalised, end-to-end pipeline that mirrors what actually happens when a recruiter and hiring manager review your application.
 
 > *"Resume to interview to insights — one intelligent pipeline."*
 
@@ -26,8 +26,8 @@ Resume upload (PDF or image, checked by content, never written to disk)
         |
 [ATS score]  Heuristic score + Cerebras check: 100 points; below 65 a fixer suggests improvements
         |
-[Interview]  Gemini Live voice interview with "Alex": the browser connects straight to Gemini with a short-lived,
-             single-use token from the server (1 credit, or free with your own key), max 10 minutes
+[Interview]  Gemini Live voice interview with "Karma": the browser connects straight to Gemini with a short-lived,
+             single-use token from the server (1 credit, or free with your own key), max 10 minutes (5 for the free one)
         |
 [Report]     The transcript is scored on the server (Cerebras) on 5 dimensions; saved to your history
 ```
