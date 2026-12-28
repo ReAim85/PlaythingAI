@@ -97,7 +97,7 @@ server/
   config.js                every environment setting, checked at startup
   config/pricing.js        credit packs and prices (paise)
   db/                      Postgres pool, migration runner, migrations/*.sql
-  routes/                  auth, account, geminiKey, billing, resume, interviews
+  routes/                  auth, account, geminiKey, billing, resume, interviews, admin (stats)
   lib/                     credits ledger, passwords, tokens, crypto, email, rate limits, Gemini, Cerebras, Razorpay
   utils/                   resume parsing orchestration, ATS scorer and fixer, predefined job descriptions
   test/                    vitest + supertest against a throwaway Postgres

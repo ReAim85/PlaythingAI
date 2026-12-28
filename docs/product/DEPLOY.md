@@ -76,9 +76,13 @@ printed in the server log instead.)
 - [ ] From another website's console, `fetch("<api>/api/auth/me")`: the browser blocks it (CORS).
 
 ## 7. Running it day to day
-- **Logs:** Railway logs. Errors are logged as `[error] METHOD /path:` with the details; users only ever see a generic
-  message.
-- **Spend:** watch Gemini billing against `SELECT count(*) FROM interviews WHERE mode = 'credit' AND started_at > now() - interval '1 day'`.
+- **Logs:** Railway logs. Every request is one line, `[http] METHOD /path STATUS 123ms` (no bodies, headers or query
+  strings). Errors are logged as `[error] METHOD /path:` with the details; users only ever see a generic message.
+- **Numbers:** make your own account an admin once,
+  `UPDATE users SET is_admin = true WHERE lower(email) = lower('you@example.com');`, then
+  `GET /api/admin/stats` with your session token shows sign-ups, active users, interviews (credit / own key / failed),
+  analyses, revenue for 24 hours and 30 days, and unused credits.
+- **Spend:** watch Gemini billing against `creditInterviews24h` in the stats (interviews on your key).
   If costs run high, lower `INTERVIEW_MAX_MINUTES` or raise prices in `server/config/pricing.js`.
 - **Give someone credits** (support, apologies): one transaction, so the ledger and the balance stay in step:
   ```sql

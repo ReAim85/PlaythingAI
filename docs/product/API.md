@@ -86,9 +86,18 @@ Rules for `POST /api/interviews`:
 - The token is a Gemini Live ephemeral token: 1 use, new sessions only within 60 s, expires after `INTERVIEW_MAX_MINUTES`
   (default 20) + 5 minutes, locked to the Live model. Minted with the user's key for `byok`, the server's key otherwise.
 
-`POST /api/interviews/:id/fail` refunds the credit once, only for a `credit` interview still `started`, within 5 minutes
-of its start, with no transcript saved. `complete` accepts at most 400 transcript entries of at most 4,000 characters
+`POST /api/interviews/:id/fail` refunds the credit once, only for a `credit` interview still `started`, within 90
+seconds of its start, with no transcript saved, and at most 3 refunds per user per 24 hours (so a failed connection
+costs nothing, but "fail" can't be used to get interviews for free). `complete` accepts at most 400 transcript entries of at most 4,000 characters
 each; the evaluation runs on the server (Cerebras), and `overallScore` is the mean of the five scores.
 
 The old endpoints `/api/session/gemini-token` and `/api/interview/evaluate` are removed: they let anyone mint tokens
 on the server's Gemini key and run evaluations for free.
+
+## Admin (auth, `users.is_admin`)
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/api/admin/stats` | | `{ success: true, stats: { usersTotal, usersVerified, signups24h, active24h, interviews24h, creditInterviews24h, byokInterviews24h, failedInterviews24h, analyses24h, revenuePaise24h, revenuePaise30d, creditsOutstanding } }` |
+
+403 `forbidden` for everyone else. There is no admin sign-up: set the flag with SQL (see DEPLOY.md, "Running it day to
+day").

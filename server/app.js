@@ -14,12 +14,27 @@ import geminiKeyRoutes from "./routes/geminiKey.js";
 import billingRoutes, { webhookHandler } from "./routes/billing.js";
 import resumeRoutes from "./routes/resumeRoutes.js";
 import interviewRoutes from "./routes/interviews.js";
+import adminRoutes from "./routes/admin.js";
 
 const app = express();
 
 // Railway (and most hosts) put one proxy in front: trust it so rate limits see the real client IP.
 app.set("trust proxy", config.trustProxy);
 app.disable("x-powered-by");
+
+// One line per request (no bodies, no headers, no query strings: nothing personal or secret) so the host's logs show
+// traffic and slow calls, not just errors.
+if (!config.isTest) {
+  app.use((req, res, next) => {
+    const started = process.hrtime.bigint();
+    res.on("finish", () => {
+      if (req.path === "/health") return;
+      const ms = Number(process.hrtime.bigint() - started) / 1e6;
+      console.log(`[http] ${req.method} ${req.path} ${res.statusCode} ${ms.toFixed(0)}ms`);
+    });
+    next();
+  });
+}
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: "same-site" } }));
 app.use(
@@ -63,6 +78,7 @@ app.use("/api/account", accountRoutes);
 app.use("/api/billing", billingRoutes);
 app.use("/api/resume", resumeRoutes);
 app.use("/api/interviews", interviewRoutes);
+app.use("/api/admin", adminRoutes);
 
 app.use((_req, res) => res.status(404).json({ success: false, error: "Not found.", code: "not_found" }));
 
