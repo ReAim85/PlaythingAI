@@ -1,9 +1,10 @@
 # Plaything.AI — AI-Powered Interview Preparation Platform
 
-![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=node.js&logoColor=white)
-![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
 ![Chakra UI](https://img.shields.io/badge/Chakra_UI-2-319795?style=flat-square&logo=chakraui&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
 
 ---
@@ -12,195 +13,103 @@
 
 **Plaything.AI** is a full-stack, multi-agent interview preparation platform. It takes a candidate from raw resume upload through to a scored, post-interview evaluation report — entirely driven by AI.
 
-The problem it solves: most interview prep tools give you generic questions from a static bank. Plaything.AI reads *your* resume, scores it against a real job description using ATS logic, identifies the exact gaps recruiters would flag, and then deploys a live AI voice interviewer (Alex) who probes those specific weaknesses. The result is a personalised, end-to-end pipeline that mirrors what actually happens when a recruiter and hiring manager review your application.
+The problem it solves: most interview prep tools give you generic questions from a static bank. Plaything.AI reads *your* resume, scores it against a real job description using ATS logic, identifies the exact gaps recruiters would flag, and then deploys a live AI voice interviewer (Karma) who probes those specific weaknesses. The result is a personalised, end-to-end pipeline that mirrors what actually happens when a recruiter and hiring manager review your application.
 
 > *"Resume to interview to insights — one intelligent pipeline."*
 
-## Architecture
-
-The platform is built around three specialised AI agents that run in sequence:
+## How it works
 
 ```
-Resume Upload (PDF / Image)
-        ↓
-[Agent 1] Gemini 2.5 Flash — Vision Parser
-        Extracts structured JSON: name, skills, experience, education, projects
-        ↓
-[Agent 2] Heuristic ATS Scorer + Cerebras LLM Validator
-        100-point score across 6 dimensions
-        If score < 65 → Cerebras Fixer Agent generates improvement plan
-        ↓
-[Agent 3] Gemini 2.5 Flash Live — AI Interviewer "Alex"
-        System prompt built from resume gaps + JD keywords
-        Real-time voice session
-        ↓
-[Evaluator] Cerebras Llama — Post-Interview Scoring
-        5 dimensions: technical knowledge, JD relevance,
-        domain expertise, soft skills, accomplishments
+Resume upload (PDF or image, checked by content, never written to disk)
+        |
+[Parser]     Gemini Flash Lite reads the resume into structured JSON (your own Gemini key if you saved one)
+        |
+[ATS score]  Heuristic score + Cerebras check: 100 points; below 65 a fixer suggests improvements
+        |
+[Interview]  Gemini Live voice interview with "Karma": the browser connects straight to Gemini with a short-lived,
+             single-use token from the server (1 credit, or free with your own key), max 10 minutes (5 for the free one)
+        |
+[Report]     The transcript is scored on the server (Cerebras) on 5 dimensions; saved to your history
 ```
 
----
+It's a product, not just a demo: accounts with email verification, one free interview after verifying, credit packs
+paid through Razorpay (about Rs 10 an interview), bring-your-own Gemini key for free interviews, and a history of past
+reports. See [docs/product/PLAN.md](docs/product/PLAN.md) for the full picture.
 
-## Tech Stack
+## Tech stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, Vite, Chakra UI v2, TailwindCSS v4 |
-| Backend | Node.js, Express, ESM |
-| Resume Parsing | Gemini 2.5 Flash (Google AI Studio — free tier) |
-| ATS Scoring / Fixing / Evaluation | Cerebras Llama-3.1-8B (free tier) |
-| Live AI Interview | Gemini 2.5 Flash Native Audio Preview |
-| File Handling | Multer (disk storage, 10MB limit) |
-| Fonts | DM Serif Display, DM Sans (Google Fonts) |
+| Website | React 19, Vite 8, Chakra UI v2, Tailwind v4, react-router (Vercel) |
+| API | Node.js 20+, Express 5 (ESM), zod validation, helmet, rate limits (Railway) |
+| Database | PostgreSQL, plain SQL migrations with checksums (`server/db/migrations/`) |
+| Resume parsing | Gemini (`GEMINI_PARSE_MODEL`) |
+| ATS check, fixer, interview report | Cerebras |
+| Live interview | Gemini Live (`GEMINI_LIVE_MODEL`), ephemeral tokens |
+| Payments | Razorpay (Orders API, Checkout, webhook) |
+| Email | Resend (verification, password reset) |
 
----
+## Security, in short
+- Passwords hashed with scrypt; sessions are random tokens stored only as SHA-256 hashes; email and reset links too.
+- Your Gemini key is checked, encrypted with AES-256-GCM, and never sent back (only its last 4 characters).
+- Gemini Live tokens are minted per interview, for logged-in users only, single-use, model-locked and time-limited:
+  nobody can run interviews on the server's key without paying.
+- CORS allowlist, security headers (helmet on the API, a strict CSP on the website), rate limits on everything that
+  touches passwords or costs money, uploads checked by their bytes, generic error messages (details only in logs).
+- Credits change only through one ledger function: a payment or refund can never be counted twice.
 
-## Installation & Setup
+## Run it locally
 
-### Prerequisites
-
-- Node.js v18 or higher
-- npm v9 or higher
-- A [Google AI Studio](https://aistudio.google.com) account (free — for Gemini API key)
-- A [Cerebras Cloud](https://cloud.cerebras.ai) account (free — for Llama API key)
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/reaim85/Plaything-ai.git
-cd Plaything-ai
-```
-
-### 2. Install backend dependencies
+Prerequisites: Node.js 20+, PostgreSQL (server binaries on PATH), a Gemini key and a Cerebras key.
 
 ```bash
+git clone https://github.com/ReAim85/PlaythingAI.git
+cd PlaythingAI
+
+# API
 cd server
+cp .env.example .env        # fill in DATABASE_URL, GEMINI_API_KEY, CEREBRAS_API_KEY, ENCRYPTION_KEY
 npm install
-```
+npm run dev                 # applies the migrations, then serves on http://localhost:3000
 
-### 3. Install frontend dependencies
-
-```bash
-cd ../client
+# Website (another terminal)
+cd no-name
+echo "VITE_BE_URL=http://localhost:3000" > .env
 npm install
+npm run dev                 # http://localhost:5173
 ```
 
-### 4. Configure environment variables
+No Postgres running? A throwaway local one: see [docs/product/DEPLOY.md](docs/product/DEPLOY.md#8-local-development).
+Without Resend set up, verification and reset links are printed in the API's log (development only).
 
-Create a `.env` file in the `server/` directory:
+Tests: `cd server && npm test` (starts its own temporary Postgres) and `cd no-name && npm test`.
 
-```bash
-cp server/.env.example server/.env
-```
+## Deploying
 
-Then fill in your keys (see [Environment Variables](#environment-variables)).
+Step by step for Railway (API + Postgres), Vercel (website), Razorpay and Resend, with a staging checklist:
+[docs/product/DEPLOY.md](docs/product/DEPLOY.md). The API contract is in [docs/product/API.md](docs/product/API.md).
 
-Create a `.env` file in the `client/` directory:
-
-```bash
-cp client/.env.example client/.env
-```
-
-### 5. Add the audio worklet
-
-The live interview feature requires a Web Audio worklet. Copy `recorder-worklet.js` into your frontend's `public/` folder:
-
-```bash
-cp server/recorder-worklet.js client/public/recorder-worklet.js
-```
-
-### 6. Start the development servers
-
-Backend (runs on port 5000):
-
-```bash
-cd server
-npm run dev
-```
-
-Frontend (runs on port 5173):
-
-```bash
-cd client
-npm run dev
-```
-
-Open [http://localhost:5173](http://localhost:5173) in your browser.
-
----
-
-## Usage
-
-### Full pipeline walkthrough
-
-**Step 1 — Upload your resume**
-
-Navigate to the app. Upload a PDF or image of your resume (JPG, PNG, WEBP supported, max 10MB). Choose either a predefined job role or paste a custom job description.
-
-**Step 2 — Review your ATS score**
-
-The platform returns a 100-point ATS score broken down across six dimensions. Matched and missing keywords are highlighted. If your score is below 65, an improvement plan is generated automatically with priority actions and quick wins.
-
-**Step 3 — Start your interview**
-
-Click "Start Interview" to connect to Alex, your AI interviewer. Allow microphone access when prompted. Alex will greet you by name and conduct a structured voice interview — his questions are built directly from your resume gaps and the JD. Click "End Call" when done.
-
-**Step 4 — Review your evaluation report**
-
-After the session, Cerebras analyses Alex's transcript and returns scores across five dimensions with written feedback, strengths, areas to improve, and a hiring signal. You can export the full report as JSON.
-
-## Project Structure
+## Project structure
 
 ```
-plaything-ai/
-├── client/                        # React + Vite frontend
-│   ├── public/
-│   │   └── recorder-worklet.js    # Web Audio worklet for mic capture
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── LandingPage.jsx
-│   │   │   ├── UploadResume.jsx
-│   │   │   ├── AtsResult.jsx
-│   │   │   ├── Interviewer.jsx
-│   │   │   └── Evaluator.jsx
-│   │   ├── hooks/
-│   │   │   └── useGeminiLive.js   # Gemini Live audio hook + prompt builder
-│   │   └── App.jsx                # Screen flow controller
-│   └── .env
-│
-└── server/                        # Express backend (ESM)
-    ├── server.js
-    ├── routes/
-    │   ├── resumeRoutes.js
-    │   └── interviewRoutes.js
-    ├── controllers/
-    │   └── resumeController.js
-    ├── services/
-    │   ├── resumeConfig.js        # Shared constants + Cerebras helper
-    │   ├── orchestrator.js        # Gemini parser + pipeline coordinator
-    │   ├── atsScorer.js           # Heuristic scorer + LLM validator
-    │   └── atsFixer.js            # Cerebras improvement agent
-    └── .env
+server/
+  app.js, server.js        Express app (security middleware, routes, errors); server.js migrates then listens
+  config.js                every environment setting, checked at startup
+  config/pricing.js        credit packs and prices (paise)
+  db/                      Postgres pool, migration runner, migrations/*.sql
+  routes/                  auth, account, geminiKey, billing, resume, interviews, admin (stats)
+  lib/                     credits ledger, passwords, tokens, crypto, email, rate limits, Gemini, Cerebras, Razorpay
+  utils/                   resume parsing orchestration, ATS scorer and fixer, predefined job descriptions
+  test/                    vitest + supertest against a throwaway Postgres
+no-name/                   the website (React + Vite)
+docs/product/              plan, API contract, deploy guide, review
 ```
 
----
+## Environment variables
 
-## Environment Variables
-
-### `server/.env`
-
-| Variable | Description | Where to get it |
-|---|---|---|
-| `GEMINI_API_KEY` | Google Gemini API key | [aistudio.google.com](https://aistudio.google.com) |
-| `CEREBRAS_API_KEY` | Cerebras Cloud API key | [cloud.cerebras.ai](https://cloud.cerebras.ai) |
-
-### `client/.env`
-
-| Variable | Description |
-|---|---|
-| `VITE_GEMINI_API_KEY` | Same Gemini key — used client-side for the Live audio session |
-
-> **Note:** Both API keys are available on free tiers with generous limits — no billing required to run the full platform.
+Every server setting, with what it does and which ones production requires, is in
+[server/.env.example](server/.env.example). The website needs `VITE_BE_URL` (the API's URL) and optionally
+`VITE_SUPPORT_EMAIL`, and `VITE_PAYMENTS_ENABLED=true` to show pricing and billing (hidden by default). No API key ever goes into the website's environment.
 
 ---
 

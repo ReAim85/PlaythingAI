@@ -1,4 +1,4 @@
-import { cerebrasChat } from "./resumeConfig.js";
+import { cerebrasChat } from "../lib/cerebras.js";
 
 export function computeHeuristicATS(resumeJSON, jdKeywords, jdText) {
   const scores = {};

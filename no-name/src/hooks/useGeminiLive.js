@@ -183,6 +183,8 @@ export const useGeminiLive = () => {
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  // true once gemini warns (goAway) that it is about to close the connection.
+  const [goAway, setGoAway] = useState(false);
 
   const sessionRef = useRef(null);
   const audioContextRef = useRef(null);
@@ -197,6 +199,10 @@ export const useGeminiLive = () => {
   const speakingTimerRef = useRef(null);
   const activeRef = useRef(false);
   const isSendingRef = useRef(false); // Backpressure guard
+  const mutedRef = useRef(false); // while true, no mic audio leaves the browser
+  // bumped by stopInterview, so a start still connecting knows it was cancelled
+  // (the page can be left mid-connect now that the app has real urls).
+  const attemptRef = useRef(0);
 
   const initAudio = async () => {
     audioContextRef.current = new (
@@ -264,9 +270,15 @@ export const useGeminiLive = () => {
     commitEntry("interviewer", currentOutputRef);
   }, [commitEntry]);
 
-  const startInterview = async (systemInstruction) => {
+  // getSession: async () => ({ token, model }). called once the audio is ready; the server creates the
+  // interview and returns the ephemeral token and the live model (POST /api/interviews), so neither is
+  // hard-coded here.
+  const startInterview = async (systemInstruction, getSession) => {
+    const attempt = ++attemptRef.current;
+    const cancelled = () => attempt !== attemptRef.current;
     setStatus("connecting");
     setError(null);
+    setGoAway(false);
     alexTranscriptRef.current = [];
     currentInputRef.current = "";
     currentOutputRef.current = "";
@@ -275,25 +287,31 @@ export const useGeminiLive = () => {
     try {
       await initAudio();
 
-      const tokenRes = await fetch(
-        `${import.meta.env.VITE_BE_URL}/api/session/gemini-token`,
-        {
-          method: "POST",
-        },
-      );
-      if (!tokenRes.ok) {
-        const err = await tokenRes.json();
-        throw new Error(err.error || "Failed to get session token");
+      // the mic comes first: a blocked mic must never cost a credit.
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch {
+        throw new Error(
+          "Allow microphone access in your browser to start the interview. No credit was used.",
+        );
       }
-      const { token } = await tokenRes.json();
+      if (cancelled()) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      micStreamRef.current = stream;
+
+      const { token, model } = await getSession();
+      if (cancelled()) return;
 
       const ai = new GoogleGenAI({
         apiKey: token,
         httpOptions: { apiVersion: "v1alpha" },
       });
 
-      sessionRef.current = await ai.live.connect({
-        model: "gemini-3.1-flash-live-preview",
+      const session = await ai.live.connect({
+        model,
         config: {
           responseModalities: [Modality.AUDIO],
           // Audio-only responses carry no text part — these enable the
@@ -311,13 +329,9 @@ export const useGeminiLive = () => {
         },
         callbacks: {
           onopen: async () => {
+            if (cancelled()) return;
             setStatus("live");
             activeRef.current = true;
-
-            const stream = await navigator.mediaDevices.getUserMedia({
-              audio: true,
-            });
-            micStreamRef.current = stream;
 
             const micContext = new AudioContext({ sampleRate: 16000 });
             micContextRef.current = micContext;
@@ -339,6 +353,7 @@ export const useGeminiLive = () => {
               // Backpressure: drop frame if previous send hasn't finished
               if (
                 !activeRef.current ||
+                mutedRef.current ||
                 !sessionRef.current ||
                 isSendingRef.current
               )
@@ -388,6 +403,10 @@ export const useGeminiLive = () => {
           },
 
           onmessage: (msg) => {
+            // gemini live closes every connection after about 10 minutes and sends goAway shortly
+            // before; the interview page then ends the interview the same way as when time is up.
+            if (msg.goAway && !cancelled()) setGoAway(true);
+
             const sc = msg.serverContent;
             if (!sc) return;
 
@@ -413,19 +432,27 @@ export const useGeminiLive = () => {
           },
 
           onerror: (err) => {
+            if (cancelled()) return;
             activeRef.current = false;
             setError(err?.message || "Connection error");
             setStatus("error");
           },
 
           onclose: () => {
+            if (cancelled()) return;
             activeRef.current = false;
             setStatus("idle");
             setIsSpeaking(false);
           },
         },
       });
+      if (cancelled()) {
+        session.close();
+        return;
+      }
+      sessionRef.current = session;
     } catch (err) {
+      if (cancelled()) return;
       activeRef.current = false;
       setError(err.message);
       setStatus("error");
@@ -433,6 +460,7 @@ export const useGeminiLive = () => {
   };
 
   const stopInterview = useCallback(() => {
+    attemptRef.current += 1;
     activeRef.current = false;
     isSendingRef.current = false;
 
@@ -481,13 +509,15 @@ export const useGeminiLive = () => {
     }
   }, []);
 
-  // lets the interview page add an entry to the transcript by hand.
-  // we use it to save the code the candidate typed so it can be graded later.
-  const appendTranscriptEntry = useCallback((entry) => {
-    alexTranscriptRef.current.push({
-      ...entry,
-      timestamp: new Date().toISOString(),
-    });
+  // muting stops sending mic audio. gemini is told the audio paused, so it answers what was said so far.
+  const setMicMuted = useCallback((muted) => {
+    mutedRef.current = muted;
+    if (!muted) return;
+    try {
+      sessionRef.current?.sendRealtimeInput({ audioStreamEnd: true });
+    } catch {
+      // session already closed, nothing to do
+    }
   }, []);
 
   return {
@@ -495,9 +525,10 @@ export const useGeminiLive = () => {
     stopInterview,
     getAlexTranscript,
     sendDirective,
-    appendTranscriptEntry,
+    setMicMuted,
     isSpeaking,
     status,
     error,
+    goAway,
   };
 };

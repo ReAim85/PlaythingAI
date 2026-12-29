@@ -1,9 +1,11 @@
 import {
-  Box, VStack, HStack, Text, Button, Flex, Grid,
+  Box, VStack, HStack, Text, Button, Grid,
   Accordion, AccordionItem, AccordionButton, AccordionPanel, AccordionIcon, Image
 } from '@chakra-ui/react';
 import image1 from "../assets/1-ss.png"
 import karma from "../assets/KarmaPage.jpeg"
+import { SiteNav, Footer } from './layout';
+import { PAYMENTS_ENABLED } from '../lib/business';
 
 const FONTS = `@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap');`;
 
@@ -154,36 +156,38 @@ function GhostBtn({ children, onClick, href }) {
 export default function LandingPage({ onStart }) {
   const features = [
     { num:'01', title:'Deep Resume Parsing',
-      desc:'Gemini Vision extracts your full profile into structured JSON — skills, roles, achievements, education, projects.',
+      desc:'Upload a PDF or a photo. We read your skills, roles, achievements, education and projects.',
       icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg> },
-    { num:'02', title:'Heuristic ATS Scoring',
-      desc:'100-point hybrid engine — rule-based keyword matching across 6 dimensions, validated by a Cerebras LLM layer.',
+    { num:'02', title:'ATS Score',
+      desc:'See how your resume matches the job description, out of 100, across 6 areas recruiters check.',
       icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> },
     { num:'03', title:'Structural Feedback',
-      desc:'Score below 65? A fixer agent returns a prioritised improvement plan — keywords, section fixes, quick wins.',
+      desc:'Score below 65? You get a prioritised improvement plan: keywords, section fixes and quick wins.',
       icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> },
     { num:'04', title:'Live AI Interview',
       desc:"Karma's questions come from your ATS gaps and the JD. Every question is a deliberate probe, not a warm-up.",
       icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg> },
-    { num:'05', title:'Multi-Agent Orchestration',
-      desc:'Parser, scorer, and fixer run in sequence. Each agent receives structured output from the one before.',
+    { num:'05', title:'Coding & Quant Rounds',
+      desc:'Tech roles get a short coding round with an editor. Bank PO gets quantitative problems to solve out loud.',
       icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><line x1="12" y1="7" x2="5" y2="17"/><line x1="12" y1="7" x2="19" y2="17"/></svg> },
     { num:'06', title:'Evaluation Report',
-      desc:'Cerebras scores your interview across 5 dimensions — technical knowledge, JD relevance, domain expertise, soft skills, accomplishments.',
+      desc:'Scores for technical knowledge, fit with the job, domain expertise, soft skills and accomplishments, with what to improve.',
       icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> },
   ];
 
   const faqs = [
     { q:"How is this different from static Q&A practice apps?",
-      a:"Karma doesn't pull from a question bank. His prompt is generated from your actual resume gaps and the specific JD you're targeting — every question is intentional." },
+      a:"It's a real conversation, out loud. Karma asks about your own resume, its gaps and the job you're targeting, and follows up on what you say." },
     { q:"How accurate is the ATS score?",
-      a:"Six weighted dimensions mirror real recruiter logic — keyword match (35pts), experience (20pts), skills (20pts), education (10pts), completeness (10pts), achievements (5pts). A Cerebras LLM then adjusts ±5 for context rules miss." },
-    { q:"What happens if my score is below 65?",
-      a:"A dedicated fixer agent runs automatically and returns a structured improvement plan ranked by impact — keywords to add, section-by-section suggestions, and quick wins." },
+      a:"Six weighted dimensions mirror real recruiter logic — keyword match (35pts), experience (20pts), skills (20pts), education (10pts), completeness (10pts), achievements (5pts). An AI model then adjusts it by up to 5 points for context the rules miss." },
+    { q:"What does it cost?",
+      a: PAYMENTS_ENABLED
+        ? "Your first interview (up to 5 minutes) is free once you verify your email. After that it's Rs 10 per interview, less in packs, with no subscription. You can also add your own Gemini key and practise without credits."
+        : "Nothing. Your first interview is free once you verify your email, and you can add your own free Gemini key to keep practising without limits." },
     { q:"What file types does the parser support?",
-      a:"PDF, JPG, PNG, and WEBP up to 10MB. Gemini Vision handles all formats natively." },
+      a:"PDF, JPG, PNG, and WEBP up to 5MB." },
     { q:"Can I use a custom job description?",
-      a:"Yes — paste any JD and give it a title, or pick from five predefined roles: Software Engineer, Data Scientist, Product Manager, UX Designer, or Bank PO / Clerk." },
+      a:"Yes — paste any JD and give it a title, or pick from five predefined roles: Software Engineer, Data Scientist, Product Manager, UX Designer, or Bank PO." },
   ];
 
   return (
@@ -198,37 +202,7 @@ export default function LandingPage({ onStart }) {
       `}</style>
 
       {/* ── Navbar ────────────────────────────────────────────────────────── */}
-      <Box as="nav" position="sticky" top={0} zIndex={100}
-        bg={`${C.bg}F0`} backdropFilter="blur(16px)"
-        borderBottom="1px solid" borderColor={C.border}
-        px={{ base: 5, md: 10 }} py={4}>
-        <Flex align="center" justify="space-between" maxW="1100px" mx="auto">
-          <HStack spacing={2}>
-            <Box w="28px" h="28px" bg={C.navy} borderRadius="8px"
-              display="flex" alignItems="center" justifyContent="center">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-                stroke="white" strokeWidth="2">
-                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-              </svg>
-            </Box>
-            <Text fontSize="md" fontWeight="600" color={C.heading}>
-              Plaything<Text as="span" color={C.muted}>.AI</Text>
-            </Text>
-          </HStack>
-
-          <HStack spacing={8} display={{ base:'none', md:'flex' }}>
-            {[['Features','#features'],['How it works','#how-it-works'],['FAQ','#faq']].map(([l,h]) => (
-              <Text key={l} as="a" href={h} fontSize="sm" color={C.muted}
-                cursor="pointer" _hover={{ color: C.heading }} transition="color 0.15s">
-                {l}
-              </Text>
-            ))}
-          </HStack>
-
-          <NavyBtn onClick={onStart}>Try Free</NavyBtn>
-        </Flex>
-      </Box>
+      <SiteNav anchors={[['Features','#features'],['How it works','#how-it-works'],['FAQ','#faq']]} />
 
 
       {/* ── Hero ──────────────────────────────────────────────────────────── */}
@@ -247,28 +221,30 @@ export default function LandingPage({ onStart }) {
               <Text fontSize={{ base:'36px', md:'48px', lg:'52px' }}
                 fontWeight="400" color={C.heading} lineHeight="1.1"
                 sx={{ fontFamily:"'DM Serif Display', serif" }}>
-                Ace your next interview with an AI that knows the JD cold.
+                Ace your next interview: practise it out loud first.
               </Text>
 
               {/* Matches "We'll parse it, score it..." subtitle style */}
               <Text fontSize="md" color={C.muted} lineHeight="1.8" maxW="460px">
-                Upload your resume. Get your ATS score. Fix the gaps.
-                Then practice with Karma — an AI interviewer built directly
-                from your profile and the role you're targeting.
+                Talk to Karma, an AI interviewer who has read your resume and
+                the job description, then get a scored report. For freshers,
+                campus placements and Bank PO interviews.
               </Text>
 
               <HStack spacing={8} pt={3}
                 borderTop="1px solid" borderColor={C.border} w="full">
-                <Stat value="100pt" label="ATS engine" />
+                <Stat value="Free" label="First interview" />
                 <Box w="1px" h="30px" bg={C.border} />
-                <Stat value="3" label="AI agents" />
+                {PAYMENTS_ENABLED
+                  ? <Stat value="Rs 10" label="Per interview after" />
+                  : <Stat value="Free" label="With your own Gemini key" />}
                 <Box w="1px" h="30px" bg={C.border} />
-                <Stat value="5" label="eval scores" />
+                <Stat value="5" label="Scores in your report" />
               </HStack>
 
               <HStack spacing={3} flexWrap="wrap">
                 <NavyBtn onClick={onStart} size="lg">
-                  Analyse My Resume →
+                  Start Free →
                 </NavyBtn>
                 <GhostBtn href="#how-it-works">See how it works</GhostBtn>
               </HStack>
@@ -298,8 +274,8 @@ export default function LandingPage({ onStart }) {
               From upload to offer-ready
             </Text>
             <Text fontSize="sm" color={C.muted} maxW="460px" lineHeight="1.7">
-              Six components, three AI models, one pipeline that mirrors
-              what real recruiters actually do.
+              Everything you need between sending your resume and walking
+              into the interview.
             </Text>
           </VStack>
           <Grid templateColumns={{ base:'1fr', md:'repeat(2,1fr)', lg:'repeat(3,1fr)' }} gap={4}>
@@ -312,14 +288,7 @@ export default function LandingPage({ onStart }) {
       <Box as="section" id="how-it-works"
         py={{ base:16, md:24 }} px={{ base:5, md:10 }} bg={C.bg}>
         <Box maxW="1100px" mx="auto">
-          <Grid templateColumns={{ base:'1fr', lg:'1fr 1fr' }}
-            gap={{ base:12, lg:16 }} alignItems="center">
-            <Box h={{ base:'280px', lg:'460px' }} order={{ base:2, lg:1 }}>
-              {/* ↓↓ Replace with pipeline diagram ↓↓ */}
-              <ImageSlot label="Pipeline diagram / demo"
-                note="Architecture overview or screen recording" h="100%" />
-            </Box>
-            <VStack align="flex-start" spacing={8} order={{ base:1, lg:2 }}>
+            <VStack align="flex-start" spacing={8}>
               <VStack align="flex-start" spacing={2}>
                 <Text fontSize="xs" fontWeight="600" color={C.label}
                   letterSpacing="0.2em" textTransform="uppercase">
@@ -327,17 +296,17 @@ export default function LandingPage({ onStart }) {
                 </Text>
                 <Text fontSize={{ base:'2xl', md:'34px' }} fontWeight="400"
                   color={C.heading} sx={{ fontFamily:"'DM Serif Display', serif" }}>
-                  Three agents, one pipeline
+                  Three steps, about 15 minutes
                 </Text>
               </VStack>
               <VStack spacing={5} align="stretch">
                 {[
                   { step:'01', title:'Upload & Parse',
-                    desc:'Gemini Vision extracts your full profile into structured JSON — name, skills, roles, achievements.' },
+                    desc:'Add your resume and pick a role, or paste any job description.' },
                   { step:'02', title:'Score & Fix',
-                    desc:'The ATS engine scores your fit out of 100. Below 65, a fixer agent generates your improvement plan.' },
+                    desc:'See how well you match, out of 100. Below 65, you also get an improvement plan.' },
                   { step:'03', title:'Interview & Evaluate',
-                    desc:'Karma interviews you by voice, probing the exact gaps flagged. Cerebras scores across 5 dimensions.' },
+                    desc:'Karma interviews you by voice, asking about the gaps we found. Then you get your scored report.' },
                 ].map((s,i) => (
                   <HStack key={i} spacing={4} align="flex-start">
                     {/* Navy step badge — same as active toggle in screenshot */}
@@ -354,7 +323,6 @@ export default function LandingPage({ onStart }) {
               </VStack>
               <NavyBtn onClick={onStart} size="lg">Start Your Session</NavyBtn>
             </VStack>
-          </Grid>
         </Box>
       </Box>
 
@@ -403,7 +371,7 @@ export default function LandingPage({ onStart }) {
                   {[
                     'Real-time voice — no typing, no scripts',
                     'Questions targeting your exact resume gaps',
-                    'Post-session scores across 5 dimensions',
+                    'A scored report as soon as you finish',
                   ].map((b,i) => (
                     <HStack key={i} spacing={3}>
                       <Box w="16px" h="16px" flexShrink={0}
@@ -489,7 +457,7 @@ export default function LandingPage({ onStart }) {
               <Text fontSize="md" color="rgba(255,255,255,0.5)"
                 maxW="400px" lineHeight="1.7">
                 Upload your resume and get your ATS score in under 30 seconds.
-                No account needed.
+                Sign up free: your first interview is on us.
               </Text>
               <Button onClick={onStart} bg="white" color={C.navy}
                 fontWeight="600" fontSize="sm"
@@ -506,28 +474,7 @@ export default function LandingPage({ onStart }) {
       </Box>
 
       {/* ── Footer ────────────────────────────────────────────────────────── */}
-      <Box borderTop="1px solid" borderColor={C.border}
-        bg={C.bg} px={{ base:5, md:10 }} py={8}>
-        <Flex maxW="1100px" mx="auto" align="center" justify="space-between"
-          direction={{ base:'column', md:'row' }} gap={4}>
-          <HStack spacing={2}>
-            <Box w="22px" h="22px" bg={C.navy} borderRadius="6px"
-              display="flex" alignItems="center" justifyContent="center">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none"
-                stroke="white" strokeWidth="2.5">
-                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-              </svg>
-            </Box>
-            <Text fontSize="sm" color={C.muted}>
-              Plaything<Text as="span" color={C.heading}>.AI</Text>
-            </Text>
-          </HStack>
-          <Text fontSize="xs" color={C.dim}>
-            Gemini Vision · Cerebras Llama · Google Live API
-          </Text>
-        </Flex>
-      </Box>
+      <Footer />
     </Box>
   );
 }

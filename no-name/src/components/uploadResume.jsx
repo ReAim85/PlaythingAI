@@ -4,6 +4,12 @@ import {
   Box, VStack, HStack, Text, Button, Select, Textarea,
   Input, Icon, Badge, Spinner, useToast,
 } from '@chakra-ui/react';
+import { api } from '../lib/api';
+
+// the server's limits (docs/product/API.md): 5 MB files, custom job descriptions of 80 to 10,000 characters.
+const MAX_FILE_MB = 5;
+const JD_MIN_CHARS = 80;
+const JD_MAX_CHARS = 10000;
 
 const JD_OPTIONS = [
   { key: 'software_engineer', label: 'Software Engineer' },
@@ -53,8 +59,8 @@ export default function UploadResume({ onAnalysisComplete }) {
       toast({ title: 'Invalid file type', description: 'Upload a PDF or image (jpg, png, webp)', status: 'error', duration: 3000, isClosable: true });
       return;
     }
-    if (f.size > 10 * 1024 * 1024) {
-      toast({ title: 'File too large', description: 'Max file size is 10MB', status: 'error', duration: 3000, isClosable: true });
+    if (f.size > MAX_FILE_MB * 1024 * 1024) {
+      toast({ title: 'File too large', description: `Max file size is ${MAX_FILE_MB}MB`, status: 'error', duration: 3000, isClosable: true });
       return;
     }
     setFile(f);
@@ -75,6 +81,10 @@ export default function UploadResume({ onAnalysisComplete }) {
       toast({ title: 'Job description required', description: 'Paste a job description or switch to predefined', status: 'warning', duration: 3000, isClosable: true });
       return;
     }
+    if (jdMode === 'custom' && (jdText.trim().length < JD_MIN_CHARS || jdText.trim().length > JD_MAX_CHARS)) {
+      toast({ title: 'Job description length', description: `Paste between ${JD_MIN_CHARS} and ${JD_MAX_CHARS.toLocaleString('en-IN')} characters of the job description`, status: 'warning', duration: 4000, isClosable: true });
+      return;
+    }
 
     setLoading(true);
     try {
@@ -87,12 +97,8 @@ export default function UploadResume({ onAnalysisComplete }) {
         if (jdTitle) formData.append('jd_title', jdTitle);
       }
 
-      const res = await fetch(`${import.meta.env.VITE_BE_URL}/api/resume/analyze`, { method: 'POST', body: formData });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Analysis failed');
-      }
-      const data = await res.json();
+      // the response is the ats result plus the analysisId that starting an interview needs.
+      const data = await api('/api/resume/analyze', { method: 'POST', formData });
       onAnalysisComplete(data);
     } catch (err) {
       toast({ title: 'Analysis failed', description: err.message, status: 'error', duration: 5000, isClosable: true });
@@ -102,7 +108,7 @@ export default function UploadResume({ onAnalysisComplete }) {
   };
 
   return (
-    <Box minH="100vh" bg="gray.950" display="flex" alignItems="center" justifyContent="center" p={6}
+    <Box minH="100vh" display="flex" alignItems="center" justifyContent="center" p={6}
       sx={{ fontFamily: "'DM Sans', sans-serif" }}>
 
       {/* Google Font */}
@@ -111,11 +117,11 @@ export default function UploadResume({ onAnalysisComplete }) {
       <Box w="full" maxW="560px">
         {/* Header */}
         <VStack spacing={1} mb={10} align="flex-start">
-          <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.400"
+          <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.700"
             textTransform="uppercase" sx={{ fontFamily: "'DM Sans', sans-serif" }}>
             PLAYTHING AI
           </Text>
-          <Text fontSize="3xl" fontWeight="400" color="amber"
+          <Text fontSize="3xl" fontWeight="400" color="amber.700"
             sx={{ fontFamily: "'DM Serif Display', serif", lineHeight: 1.2 }}>
             Upload Your Resume
           </Text>
@@ -172,7 +178,7 @@ export default function UploadResume({ onAnalysisComplete }) {
                     Drop your resume here
                   </Text>
                   <Text color="gray.600" fontSize="xs">
-                    PDF, JPG, PNG, WEBP · Max 10MB
+                    PDF, JPG, PNG, WEBP · Max {MAX_FILE_MB}MB
                   </Text>
                 </VStack>
                 <Button
@@ -277,14 +283,14 @@ export default function UploadResume({ onAnalysisComplete }) {
             isLoading={loading}
             loadingText="Analysing…"
             spinner={<Spinner size="sm" color="gray.900" />}
-            bg="amber.700"
-            color="black"
+            bg="amber.400"
+            color="gray.900"
             fontWeight="600"
             fontSize="sm"
             letterSpacing="0.05em"
             size="lg"
             borderRadius="xl"
-            _hover={{ bg: 'amber.700', transform: 'translateY(-1px)', boxShadow: '0 8px 24px rgba(251,191,36,0.25)' }}
+            _hover={{ bg: 'amber.300', transform: 'translateY(-1px)', boxShadow: '0 8px 24px rgba(251,191,36,0.25)' }}
             _active={{ transform: 'translateY(0)' }}
             transition="all 0.2s"
             isDisabled={!file || loading}

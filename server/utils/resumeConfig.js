@@ -1,8 +1,3 @@
-export const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-export const CEREBRAS_API_KEY = process.env.CEREBRAS_API_KEY;
-export const CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1";
-export const CEREBRAS_MODEL = "gpt-oss-120b";
-
 export const PREDEFINED_JDS = {
   software_engineer: {
     title: "Software Engineer",
@@ -68,33 +63,6 @@ export const PREDEFINED_JDS = {
     ],
   },
 };
-
-export async function cerebrasChat(systemPrompt, userPrompt, temperature = 0.3) {
-  const response = await fetch(`${CEREBRAS_BASE_URL}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${CEREBRAS_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: CEREBRAS_MODEL,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      temperature,
-      max_tokens: 2048,
-    }),
-  });
-
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`Cerebras API error ${response.status}: ${err}`);
-  }
-
-  const data = await response.json();
-  return data.choices[0].message.content.trim();
-}
 
 export function extractKeywordsFromText(text) {
   const stopWords = new Set([

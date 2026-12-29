@@ -5,7 +5,9 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // src/components/ui: unused Chakra v3 snippets (the app runs Chakra v2). public/: static files served as-is
+  // (the audio worklet runs in AudioWorkletGlobalScope, not the browser globals configured below).
+  globalIgnores(['dist', 'src/components/ui', 'public']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

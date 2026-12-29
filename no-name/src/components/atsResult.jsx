@@ -1,8 +1,10 @@
 // components/AtsResult.jsx
 import { useState } from 'react';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { PAYMENTS_ENABLED } from '../lib/business';
 import {
-  Box, VStack, HStack, Text, Button, Badge, Grid, GridItem,
-  Collapse, Divider, CircularProgress, CircularProgressLabel,
+  Box, VStack, HStack, Stack, Text, Button, Badge, Grid, GridItem, Link,
+  Collapse, Divider, CircularProgress, CircularProgressLabel, useToast,
 } from '@chakra-ui/react';
 
 const ChevronIcon = ({ isOpen }) => (
@@ -99,21 +101,42 @@ function ImprovementCard({ action, index }) {
   );
 }
 
-export default function AtsResult({ data, onStartInterview }) {
+// onStartInterview(mode): 'credit' spends 1 of the user's credits, 'byok' runs on their saved gemini key.
+export default function AtsResult({ data, credits, hasGeminiKey, onStartInterview }) {
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showKeywords, setShowKeywords] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const navigate = useNavigate();
+  const toast = useToast();
   const { ats, resume, job_title, improvements } = data;
   const score = ats.score;
 
+  const handleStartClick = () => {
+    if (credits < 1 && !hasGeminiKey) {
+      toast({
+        status: 'info',
+        title: PAYMENTS_ENABLED ? "You're out of interview credits" : "You've used your free interviews",
+        description: PAYMENTS_ENABLED
+          ? 'Buy a pack to start this interview, or add your own Gemini key in Settings to practise for free.'
+          : 'Add your own Gemini key in Settings to keep practising for free.',
+        isClosable: true,
+      });
+      if (PAYMENTS_ENABLED) navigate('/app/billing', { state: { returnTo: `/app/practice?analysis=${data.analysisId}` } });
+      else navigate('/app/settings');
+      return;
+    }
+    setChoosing(true);
+  };
+
   return (
-    <Box minH="100vh" bg="gray.950" p={6} sx={{ fontFamily: "'DM Sans', sans-serif" }}>
+    <Box minH="100vh" p={6} sx={{ fontFamily: "'DM Sans', sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap');`}</style>
 
       <Box maxW="680px" mx="auto">
         {/* Header */}
         <HStack justify="space-between" mb={8} align="flex-start">
           <VStack spacing={0} align="flex-start">
-            <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.400"
+            <Text fontSize="xs" fontWeight="600" letterSpacing="0.2em" color="amber.700"
               textTransform="uppercase">ATS Analysis</Text>
             <Text fontSize="2xl" color="amber.800" sx={{ fontFamily: "'DM Serif Display', serif" }}>
               {resume.name}
@@ -265,21 +288,70 @@ export default function AtsResult({ data, onStartInterview }) {
           )}
 
           {/* CTA */}
-          <Button
-            onClick={() => onStartInterview(data)}
-            bg="amber.400"
-            color="gray.900"
-            fontWeight="600"
-            fontSize="sm"
-            letterSpacing="0.05em"
-            size="lg"
-            borderRadius="xl"
-            _hover={{ bg: 'amber.300', transform: 'translateY(-1px)', boxShadow: '0 8px 24px rgba(251,191,36,0.25)' }}
-            _active={{ transform: 'translateY(0)' }}
-            transition="all 0.2s"
-          >
-            {score >= 65 ? 'Start Interview →' : 'Start Interview Anyway →'}
-          </Button>
+          {!choosing ? (
+            <Button
+              onClick={handleStartClick}
+              bg="amber.400"
+              color="gray.900"
+              fontWeight="600"
+              fontSize="sm"
+              letterSpacing="0.05em"
+              size="lg"
+              borderRadius="xl"
+              _hover={{ bg: 'amber.300', transform: 'translateY(-1px)', boxShadow: '0 8px 24px rgba(251,191,36,0.25)' }}
+              _active={{ transform: 'translateY(0)' }}
+              transition="all 0.2s"
+            >
+              {score >= 65 ? 'Start Interview →' : 'Start Interview Anyway →'}
+            </Button>
+          ) : (
+            <Box bg="gray.900" border="1px solid" borderColor="gray.800" borderRadius="xl" p={5}>
+              <Text fontSize="xs" color="gray.400" fontWeight="600" letterSpacing="0.1em"
+                textTransform="uppercase" mb={4}>How do you want to run this interview?</Text>
+              <Stack direction={{ base: 'column', sm: 'row' }} spacing={3}>
+                <Button
+                  flex="1"
+                  onClick={() => onStartInterview('credit')}
+                  isDisabled={credits < 1}
+                  bg="amber.400"
+                  color="gray.900"
+                  fontWeight="600"
+                  fontSize="sm"
+                  size="lg"
+                  borderRadius="xl"
+                  _hover={{ bg: 'amber.300' }}
+                >
+                  Use 1 credit ({credits} left)
+                </Button>
+                {hasGeminiKey && (
+                  <Button
+                    flex="1"
+                    onClick={() => onStartInterview('byok')}
+                    bg="gray.800"
+                    color="gray.100"
+                    fontWeight="600"
+                    fontSize="sm"
+                    size="lg"
+                    borderRadius="xl"
+                    _hover={{ bg: 'gray.700' }}
+                  >
+                    Use my Gemini key (free)
+                  </Button>
+                )}
+              </Stack>
+              {credits < 1 && (
+                <Text fontSize="xs" color="gray.500" mt={3}>
+                  Out of credits?{' '}
+                  {PAYMENTS_ENABLED ? (
+                    <Link as={RouterLink} to="/app/billing" state={{ returnTo: `/app/practice?analysis=${data.analysisId}` }}
+                      textDecoration="underline">Buy a pack</Link>
+                  ) : (
+                    <Link as={RouterLink} to="/app/settings" textDecoration="underline">Add your own Gemini key</Link>
+                  )}
+                </Text>
+              )}
+            </Box>
+          )}
         </VStack>
       </Box>
     </Box>
