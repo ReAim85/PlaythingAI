@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
-  Box, Flex, HStack, VStack, Text, Heading, Button, Badge, Spinner, Link,
+  Box, Flex, HStack, VStack, Text, Heading, Button, Badge, Spinner, Link, IconButton,
+  Drawer, DrawerOverlay, DrawerContent, useDisclosure,
   FormControl, FormLabel, FormErrorMessage, FormHelperText, Input, useToast,
 } from '@chakra-ui/react';
+import { LuCreditCard, LuLayoutDashboard, LuLogOut, LuMenu, LuMic, LuSettings } from 'react-icons/lu';
 import { useAuth } from '../lib/auth';
 import { PAYMENTS_ENABLED } from '../lib/business';
 import { api } from '../lib/api';
@@ -22,25 +24,27 @@ const FOOTER_LINKS = [
 ];
 
 const APP_LINKS = [
-  ['Dashboard', '/app', true],
-  ['Practice', '/app/practice', false],
-  ...(PAYMENTS_ENABLED ? [['Billing', '/app/billing', false]] : []),
-  ['Settings', '/app/settings', false],
+  ['Dashboard', '/app', true, <LuLayoutDashboard size={18} aria-hidden="true" />],
+  ['Practice', '/app/practice', false, <LuMic size={18} aria-hidden="true" />],
+  ...(PAYMENTS_ENABLED ? [['Billing', '/app/billing', false, <LuCreditCard size={18} aria-hidden="true" />]] : []),
+  ['Settings', '/app/settings', false, <LuSettings size={18} aria-hidden="true" />],
 ];
 
-export function Logo({ to = '/', small = false }) {
+// `light`: for the navy sidebar.
+export function Logo({ to = '/', small = false, light = false }) {
   const box = small ? '22px' : '28px';
   return (
     <HStack as={RouterLink} to={to} spacing={2} _hover={{ textDecoration: 'none' }} aria-label="PlaythingAI home">
-      <Box w={box} h={box} bg={C.navy} borderRadius={small ? '6px' : '8px'}
+      <Box w={box} h={box} bg={light ? 'white' : C.navy} borderRadius={small ? '6px' : '8px'}
         display="flex" alignItems="center" justifyContent="center">
-        <svg width={small ? 10 : 13} height={small ? 10 : 13} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2">
+        <svg width={small ? 10 : 13} height={small ? 10 : 13} viewBox="0 0 24 24" fill="none"
+          stroke={light ? C.navy : 'white'} strokeWidth="2">
           <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
           <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
         </svg>
       </Box>
-      <Text fontSize={small ? 'sm' : 'md'} fontWeight="600" color={C.heading}>
-        Plaything<Text as="span" color={C.muted}>.AI</Text>
+      <Text fontSize={small ? 'sm' : 'md'} fontWeight="600" color={light ? 'white' : C.heading}>
+        Plaything<Text as="span" color={light ? C.dim : C.muted}>.AI</Text>
       </Text>
     </HStack>
   );
@@ -83,7 +87,8 @@ export function TextLink({ to, children, ...props }) {
 
 export function Card({ children, ...props }) {
   return (
-    <Box bg={C.bg} border="1px solid" borderColor={C.border} borderRadius="xl" p={{ base: 5, md: 6 }} {...props}>
+    <Box bg={C.bg} border="1px solid" borderColor={C.border} borderRadius="xl" p={{ base: 5, md: 6 }}
+      boxShadow="0 1px 3px rgba(15,22,35,0.06)" {...props}>
       {children}
     </Box>
   );
@@ -300,8 +305,8 @@ function VerifyBanner({ email }) {
   );
 }
 
-// Everything under /app: the app nav, the verify-email banner, the page, and the footer.
-export function AppShell() {
+// The app's navigation, in the desktop sidebar and in the phone menu. `onNavigate` closes the phone menu.
+function SidebarNav({ onNavigate }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -311,37 +316,68 @@ export function AppShell() {
   };
 
   return (
-    <Flex direction="column" minH="100vh" bg={C.bgOff} color={C.heading} sx={{ fontFamily: SANS }}>
-      <Box as="nav" bg={C.bg} borderBottom="1px solid" borderColor={C.border} px={{ base: 4, md: 10 }} py={3}
-        position="sticky" top={0} zIndex={100}>
-        <Flex maxW="1100px" mx="auto" align="center" justify="space-between" wrap="wrap" rowGap={2} columnGap={6}>
-          <Logo to="/app" />
-          <HStack spacing={{ base: 4, md: 6 }} order={{ base: 3, md: 2 }} w={{ base: 'full', md: 'auto' }} overflowX="auto">
-            {APP_LINKS.map(([label, to, end]) => (
-              <Text key={to} as={NavLink} to={to} end={end} fontSize="sm" color={C.muted} whiteSpace="nowrap"
-                _hover={{ color: C.heading }} _activeLink={{ color: C.heading, fontWeight: 600 }}>
-                {label}
-              </Text>
-            ))}
-          </HStack>
-          <HStack spacing={3} order={{ base: 2, md: 3 }} ml={{ md: 'auto' }}>
-            <Badge as={RouterLink} to={PAYMENTS_ENABLED ? '/app/billing' : '/app'} bg={C.bgMuted} color={C.heading} px={3} py={1}
-              borderRadius="full" fontSize="xs" fontWeight="600" textTransform="none">
-              {PAYMENTS_ENABLED
-                ? `${user.credits} ${user.credits === 1 ? 'credit' : 'credits'}`
-                : `${user.credits} free ${user.credits === 1 ? 'interview' : 'interviews'} left`}
-            </Badge>
-            <Button size="sm" variant="ghost" color={C.muted} fontWeight="500" onClick={handleLogout}>
-              Log out
-            </Button>
-          </HStack>
+    <Flex as="nav" aria-label="App" direction="column" h="full" bg={C.navy} px={4} py={6}>
+      <Box px={2} mb={8}>
+        <Logo to="/app" light />
+      </Box>
+      <VStack as="ul" listStyleType="none" align="stretch" spacing={1}>
+        {APP_LINKS.map(([label, to, end, icon]) => (
+          <Box as="li" key={to}>
+            <HStack as={NavLink} to={to} end={end} onClick={onNavigate} spacing={3} px={3} py={2.5} borderRadius="lg"
+              fontSize="sm" color={C.dim} _hover={{ color: 'white', bg: 'whiteAlpha.100' }}
+              _activeLink={{ color: 'white', bg: 'whiteAlpha.200', fontWeight: 600 }}>
+              {icon}
+              <Text as="span">{label}</Text>
+            </HStack>
+          </Box>
+        ))}
+      </VStack>
+      <VStack mt="auto" align="stretch" spacing={2} pt={5} borderTop="1px solid" borderColor="whiteAlpha.200">
+        <Badge as={RouterLink} to={PAYMENTS_ENABLED ? '/app/billing' : '/app'} onClick={onNavigate}
+          alignSelf="flex-start" bg="whiteAlpha.200" color="white" px={3} py={1} mx={1}
+          borderRadius="full" fontSize="xs" fontWeight="600" textTransform="none">
+          {PAYMENTS_ENABLED
+            ? `${user.credits} ${user.credits === 1 ? 'credit' : 'credits'}`
+            : `${user.credits} free ${user.credits === 1 ? 'interview' : 'interviews'} left`}
+        </Badge>
+        <Button size="sm" variant="ghost" justifyContent="flex-start" leftIcon={<LuLogOut size={16} />} color={C.dim}
+          fontWeight="500" _hover={{ color: 'white', bg: 'whiteAlpha.100' }} onClick={handleLogout}>
+          Log out
+        </Button>
+      </VStack>
+    </Flex>
+  );
+}
+
+// Everything under /app: the navy sidebar (a menu button on phones), the verify-email banner, the page, the footer.
+export function AppShell() {
+  const { user } = useAuth();
+  const menu = useDisclosure();
+
+  return (
+    <Flex minH="100vh" bg={C.bgApp} color={C.heading} sx={{ fontFamily: SANS }}>
+      <Box display={{ base: 'none', md: 'block' }} w="240px" flexShrink={0} position="sticky" top={0} h="100vh">
+        <SidebarNav />
+      </Box>
+      <Flex direction="column" flex="1" minW={0}>
+        <Flex display={{ base: 'flex', md: 'none' }} align="center" justify="space-between" bg={C.navy} px={4} py={3}
+          position="sticky" top={0} zIndex={100}>
+          <Logo to="/app" light />
+          <IconButton aria-label="Open menu" icon={<LuMenu size={20} />} variant="ghost" color="white"
+            _hover={{ bg: 'whiteAlpha.200' }} onClick={menu.onOpen} />
         </Flex>
-      </Box>
-      {!user.emailVerified && <VerifyBanner email={user.email} />}
-      <Box as="main" flex="1">
-        <Outlet />
-      </Box>
-      <Footer />
+        <Drawer isOpen={menu.isOpen} onClose={menu.onClose} placement="left">
+          <DrawerOverlay />
+          <DrawerContent maxW="260px">
+            <SidebarNav onNavigate={menu.onClose} />
+          </DrawerContent>
+        </Drawer>
+        {!user.emailVerified && <VerifyBanner email={user.email} />}
+        <Box as="main" flex="1">
+          <Outlet />
+        </Box>
+        <Footer />
+      </Flex>
     </Flex>
   );
 }
