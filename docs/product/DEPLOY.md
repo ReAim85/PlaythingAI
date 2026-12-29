@@ -131,8 +131,8 @@ printed in the server log instead.)
 
 ## 8. Local development
 1. Postgres: any local Postgres works. Without one running, the quickest is a throwaway cluster:
-   `initdb -D server/.pgdata -U postgres --auth=trust && pg_ctl -D server/.pgdata -o "-p 5433" -l server/.pgdata/log start`,
-   then `DATABASE_URL=postgresql://postgres@127.0.0.1:5433/postgres` in `server/.env` (`server/.pgdata/` is gitignored).
+   `initdb -D server/.pgdata -U postgres --auth=trust && pg_ctl -D server/.pgdata -o "-p 5434" -l server/.pgdata/log start`,
+   then `DATABASE_URL=postgresql://postgres@127.0.0.1:5434/postgres` in `server/.env` (`server/.pgdata/` is gitignored).
 2. `cd server && cp .env.example .env`, fill in the keys, `npm install`, `npm run dev` (runs migrations, then the API).
 3. `cd no-name && npm install && npm run dev`; `no-name/.env` needs `VITE_BE_URL=http://localhost:3000`.
 4. Tests: `cd server && npm test` (starts its own throwaway Postgres; needs PostgreSQL's `initdb` and `pg_ctl` on PATH)
