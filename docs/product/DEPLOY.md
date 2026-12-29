@@ -39,7 +39,9 @@ website together, and roll them back together: the old website calls endpoints t
 
 ## 3. Website on Vercel
 1. Project root `no-name`. Environment variables: `VITE_BE_URL` (the API's public URL, no trailing slash) and
-   `VITE_SUPPORT_EMAIL` (shown on the Contact page and in the footer).
+   `VITE_SUPPORT_EMAIL` (shown on the Contact page and in the footer). Payments are hidden (no Pricing or Billing
+   pages, links or prices) until you add `VITE_PAYMENTS_ENABLED=true` and redeploy; set the Razorpay variables on the
+   API at the same time.
 2. `no-name/vercel.json` already serves the single-page app on every path and sends security headers including a
    Content-Security-Policy. If the API moves off `*.up.railway.app` (e.g. `api.yourdomain.com`), add that origin to
    `connect-src` there.

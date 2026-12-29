@@ -1,6 +1,7 @@
 // components/Interviewer.jsx
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { PAYMENTS_ENABLED } from '../lib/business';
 import {
   Box, VStack, HStack, Text, Button, Badge, Avatar, Spinner, SimpleGrid, Textarea, Link, useToast,
 } from '@chakra-ui/react';
@@ -382,11 +383,14 @@ export default function Interviewer({ atsData, mode, onInterviewEnd }) {
       if (err.code === 'no_credits') {
         toast({
           status: 'info',
-          title: 'You need a credit for this interview',
-          description: 'Buy a pack, or add your own Gemini key in Settings to practise for free.',
+          title: PAYMENTS_ENABLED ? 'You need a credit for this interview' : "You've used your free interviews",
+          description: PAYMENTS_ENABLED
+            ? 'Buy a pack, or add your own Gemini key in Settings to practise for free.'
+            : 'Add your own Gemini key in Settings to keep practising for free.',
           isClosable: true,
         });
-        navigate('/app/billing', { state: { returnTo: `/app/practice?analysis=${atsData.analysisId}` } });
+        if (PAYMENTS_ENABLED) navigate('/app/billing', { state: { returnTo: `/app/practice?analysis=${atsData.analysisId}` } });
+        else navigate('/app/settings');
       }
       throw err;
     }

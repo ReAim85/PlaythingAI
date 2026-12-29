@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { PAYMENTS_ENABLED } from '../lib/business';
 import { Badge, Box, Flex, Grid, HStack, Spinner, Text, VStack, useToast } from '@chakra-ui/react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -105,16 +106,18 @@ export default function Dashboard() {
 
       <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} gap={4} mb={8}>
         <Card>
-          <SectionLabel>Interview credits</SectionLabel>
+          <SectionLabel>{PAYMENTS_ENABLED ? 'Interview credits' : 'Free interviews left'}</SectionLabel>
           <Text fontSize="40px" fontFamily={SERIF} lineHeight="1" mb={2}>{user.credits}</Text>
           <Text fontSize="sm" color={C.muted} mb={4}>
             {!verified
               ? 'Verify your email to get 1 free interview.'
               : user.credits > 0
-                ? 'One credit runs one interview. Credits never expire.'
-                : "You're out of credits."}
+                ? PAYMENTS_ENABLED ? 'One credit runs one interview. Credits never expire.' : 'Each one runs one interview.'
+                : PAYMENTS_ENABLED ? "You're out of credits." : "You've used your free interviews. Add your own Gemini key to keep practising for free."}
           </Text>
-          <TextLink to="/app/billing" fontSize="sm">Buy credits</TextLink>
+          {PAYMENTS_ENABLED
+            ? <TextLink to="/app/billing" fontSize="sm">Buy credits</TextLink>
+            : <TextLink to="/app/settings" fontSize="sm">Add your Gemini key</TextLink>}
         </Card>
 
         <Card>

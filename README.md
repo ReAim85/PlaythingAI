@@ -109,7 +109,7 @@ docs/product/              plan, API contract, deploy guide, review
 
 Every server setting, with what it does and which ones production requires, is in
 [server/.env.example](server/.env.example). The website needs `VITE_BE_URL` (the API's URL) and optionally
-`VITE_SUPPORT_EMAIL`. No API key ever goes into the website's environment.
+`VITE_SUPPORT_EMAIL`, and `VITE_PAYMENTS_ENABLED=true` to show pricing and billing (hidden by default). No API key ever goes into the website's environment.
 
 ---
 

@@ -5,6 +5,7 @@ import {
 import image1 from "../assets/1-ss.png"
 import karma from "../assets/KarmaPage.jpeg"
 import { SiteNav, Footer } from './layout';
+import { PAYMENTS_ENABLED } from '../lib/business';
 
 const FONTS = `@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap');`;
 
@@ -180,7 +181,9 @@ export default function LandingPage({ onStart }) {
     { q:"How accurate is the ATS score?",
       a:"Six weighted dimensions mirror real recruiter logic — keyword match (35pts), experience (20pts), skills (20pts), education (10pts), completeness (10pts), achievements (5pts). An AI model then adjusts it by up to 5 points for context the rules miss." },
     { q:"What does it cost?",
-      a:"Your first interview (up to 5 minutes) is free once you verify your email. After that it's Rs 10 per interview, less in packs, with no subscription. You can also add your own Gemini key and practise without credits." },
+      a: PAYMENTS_ENABLED
+        ? "Your first interview (up to 5 minutes) is free once you verify your email. After that it's Rs 10 per interview, less in packs, with no subscription. You can also add your own Gemini key and practise without credits."
+        : "Nothing. Your first interview is free once you verify your email, and you can add your own free Gemini key to keep practising without limits." },
     { q:"What file types does the parser support?",
       a:"PDF, JPG, PNG, and WEBP up to 5MB." },
     { q:"Can I use a custom job description?",
@@ -232,7 +235,9 @@ export default function LandingPage({ onStart }) {
                 borderTop="1px solid" borderColor={C.border} w="full">
                 <Stat value="Free" label="First interview" />
                 <Box w="1px" h="30px" bg={C.border} />
-                <Stat value="Rs 10" label="Per interview after" />
+                {PAYMENTS_ENABLED
+                  ? <Stat value="Rs 10" label="Per interview after" />
+                  : <Stat value="Free" label="With your own Gemini key" />}
                 <Box w="1px" h="30px" bg={C.border} />
                 <Stat value="5" label="Scores in your report" />
               </HStack>

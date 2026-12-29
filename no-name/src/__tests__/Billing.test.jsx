@@ -3,6 +3,9 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { TOKEN_KEY } from "../lib/api.js";
 import { mockFetch, packsResponse, renderApp, testUser } from "../test/utils.jsx";
 
+// These tests are about the payment pages, which only exist when payments are switched on.
+vi.mock("../lib/business", async (importOriginal) => ({ ...(await importOriginal()), PAYMENTS_ENABLED: true }));
+
 function openBilling(packs) {
   localStorage.setItem(TOKEN_KEY, "tok_1");
   mockFetch({

@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import LandingPage from './components/landingPage';
 import RequireAuth from './components/RequireAuth';
 import { AppShell, FullPageSpinner } from './components/layout';
 import { useAuth } from './lib/auth';
+import { PAYMENTS_ENABLED } from './lib/business';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import VerifyEmail from './pages/VerifyEmail';
@@ -41,7 +42,7 @@ export default function App() {
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/pricing" element={<Pricing />} />
+        <Route path="/pricing" element={PAYMENTS_ENABLED ? <Pricing /> : <Navigate to="/" replace />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
@@ -60,7 +61,7 @@ export default function App() {
           />
           <Route path="interviews/:id" element={<InterviewDetail />} />
           <Route path="settings" element={<Settings />} />
-          <Route path="billing" element={<Billing />} />
+          <Route path="billing" element={PAYMENTS_ENABLED ? <Billing /> : <Navigate to="/app" replace />} />
         </Route>
 
         <Route path="*" element={<NotFound />} />

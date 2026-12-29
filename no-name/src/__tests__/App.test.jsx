@@ -16,13 +16,12 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: /create your account/i })).toBeInTheDocument();
   });
 
-  it("links pricing, log in, sign up and the legal pages", () => {
+  it("links log in, sign up and the legal pages (pricing and refunds stay hidden while payments are off)", () => {
     mockFetch({});
     renderApp("/");
-    expect(screen.getAllByRole("link", { name: /^pricing$/i }).length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: /^log in$/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^sign up$/i })).toBeInTheDocument();
-    for (const name of [/^terms$/i, /^privacy$/i, /^refunds$/i, /^contact$/i]) {
+    for (const name of [/^terms$/i, /^privacy$/i, /^contact$/i]) {
       expect(screen.getByRole("link", { name })).toBeInTheDocument();
     }
   });

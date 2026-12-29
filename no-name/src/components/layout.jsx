@@ -7,23 +7,24 @@ import {
   FormControl, FormLabel, FormErrorMessage, FormHelperText, Input, useToast,
 } from '@chakra-ui/react';
 import { useAuth } from '../lib/auth';
+import { PAYMENTS_ENABLED } from '../lib/business';
 import { api } from '../lib/api';
 import { C, SANS, SERIF } from '../lib/theme';
 
 const YEAR = new Date().getFullYear();
 
 const FOOTER_LINKS = [
-  ['Pricing', '/pricing'],
+  ...(PAYMENTS_ENABLED ? [['Pricing', '/pricing']] : []),
   ['Terms', '/terms'],
   ['Privacy', '/privacy'],
-  ['Refunds', '/refunds'],
+  ...(PAYMENTS_ENABLED ? [['Refunds', '/refunds']] : []),
   ['Contact', '/contact'],
 ];
 
 const APP_LINKS = [
   ['Dashboard', '/app', true],
   ['Practice', '/app/practice', false],
-  ['Billing', '/app/billing', false],
+  ...(PAYMENTS_ENABLED ? [['Billing', '/app/billing', false]] : []),
   ['Settings', '/app/settings', false],
 ];
 
@@ -161,10 +162,12 @@ export function SiteNav({ anchors = [] }) {
               {label}
             </Text>
           ))}
-          <Text as={RouterLink} to="/pricing" display={{ base: 'none', sm: 'block' }} fontSize="sm"
-            color={C.muted} _hover={{ color: C.heading }}>
-            Pricing
-          </Text>
+          {PAYMENTS_ENABLED && (
+            <Text as={RouterLink} to="/pricing" display={{ base: 'none', sm: 'block' }} fontSize="sm"
+              color={C.muted} _hover={{ color: C.heading }}>
+              Pricing
+            </Text>
+          )}
           {user ? (
             <PrimaryButton as={RouterLink} to="/app">Dashboard</PrimaryButton>
           ) : (
@@ -322,9 +325,11 @@ export function AppShell() {
             ))}
           </HStack>
           <HStack spacing={3} order={{ base: 2, md: 3 }} ml={{ md: 'auto' }}>
-            <Badge as={RouterLink} to="/app/billing" bg={C.bgMuted} color={C.heading} px={3} py={1}
+            <Badge as={RouterLink} to={PAYMENTS_ENABLED ? '/app/billing' : '/app'} bg={C.bgMuted} color={C.heading} px={3} py={1}
               borderRadius="full" fontSize="xs" fontWeight="600" textTransform="none">
-              {user.credits} {user.credits === 1 ? 'credit' : 'credits'}
+              {PAYMENTS_ENABLED
+                ? `${user.credits} ${user.credits === 1 ? 'credit' : 'credits'}`
+                : `${user.credits} free ${user.credits === 1 ? 'interview' : 'interviews'} left`}
             </Badge>
             <Button size="sm" variant="ghost" color={C.muted} fontWeight="500" onClick={handleLogout}>
               Log out

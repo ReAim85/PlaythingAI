@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { PAYMENTS_ENABLED } from '../lib/business';
 import { Spinner, Text, VStack, useToast } from '@chakra-ui/react';
 import { api, getToken } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -64,7 +65,7 @@ export default function VerifyEmail() {
             Thanks for confirming your email.{' '}
             {result.credits > 0
               ? <b>Your free interview is ready.</b>
-              : 'This inbox has already used its free interview, so buy a credit or add your own Gemini key to practise.'}
+              : `This inbox has already used its free interview, so ${PAYMENTS_ENABLED ? 'buy a credit or ' : ''}add your own Gemini key to practise.`}
           </Text>
           {user ? (
             <PrimaryButton as={RouterLink} to={result.credits > 0 ? '/app/practice' : '/app'}>

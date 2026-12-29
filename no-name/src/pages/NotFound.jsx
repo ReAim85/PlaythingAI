@@ -1,4 +1,5 @@
 import { Link as RouterLink } from 'react-router-dom';
+import { PAYMENTS_ENABLED } from '../lib/business';
 import { HStack } from '@chakra-ui/react';
 import { useAuth } from '../lib/auth';
 import { PageTitle, PrimaryButton, PublicPage, SecondaryButton } from '../components/layout';
@@ -12,7 +13,7 @@ export default function NotFound() {
       </PageTitle>
       <HStack spacing={3}>
         <PrimaryButton as={RouterLink} to={user ? '/app' : '/'}>{user ? 'Go to your dashboard' : 'Go to the home page'}</PrimaryButton>
-        <SecondaryButton as={RouterLink} to="/pricing">See pricing</SecondaryButton>
+        {PAYMENTS_ENABLED && <SecondaryButton as={RouterLink} to="/pricing">See pricing</SecondaryButton>}
       </HStack>
     </PublicPage>
   );

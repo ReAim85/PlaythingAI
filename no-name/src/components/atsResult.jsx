@@ -1,6 +1,7 @@
 // components/AtsResult.jsx
 import { useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { PAYMENTS_ENABLED } from '../lib/business';
 import {
   Box, VStack, HStack, Stack, Text, Button, Badge, Grid, GridItem, Link,
   Collapse, Divider, CircularProgress, CircularProgressLabel, useToast,
@@ -114,11 +115,14 @@ export default function AtsResult({ data, credits, hasGeminiKey, onStartIntervie
     if (credits < 1 && !hasGeminiKey) {
       toast({
         status: 'info',
-        title: "You're out of interview credits",
-        description: 'Buy a pack to start this interview, or add your own Gemini key in Settings to practise for free.',
+        title: PAYMENTS_ENABLED ? "You're out of interview credits" : "You've used your free interviews",
+        description: PAYMENTS_ENABLED
+          ? 'Buy a pack to start this interview, or add your own Gemini key in Settings to practise for free.'
+          : 'Add your own Gemini key in Settings to keep practising for free.',
         isClosable: true,
       });
-      navigate('/app/billing', { state: { returnTo: `/app/practice?analysis=${data.analysisId}` } });
+      if (PAYMENTS_ENABLED) navigate('/app/billing', { state: { returnTo: `/app/practice?analysis=${data.analysisId}` } });
+      else navigate('/app/settings');
       return;
     }
     setChoosing(true);
@@ -338,8 +342,12 @@ export default function AtsResult({ data, credits, hasGeminiKey, onStartIntervie
               {credits < 1 && (
                 <Text fontSize="xs" color="gray.500" mt={3}>
                   Out of credits?{' '}
-                  <Link as={RouterLink} to="/app/billing" state={{ returnTo: `/app/practice?analysis=${data.analysisId}` }}
-                    textDecoration="underline">Buy a pack</Link>
+                  {PAYMENTS_ENABLED ? (
+                    <Link as={RouterLink} to="/app/billing" state={{ returnTo: `/app/practice?analysis=${data.analysisId}` }}
+                      textDecoration="underline">Buy a pack</Link>
+                  ) : (
+                    <Link as={RouterLink} to="/app/settings" textDecoration="underline">Add your own Gemini key</Link>
+                  )}
                 </Text>
               )}
             </Box>
